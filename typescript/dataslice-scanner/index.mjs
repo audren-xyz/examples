@@ -53,12 +53,24 @@ const fetchBatch = createSolanaRpcBatchFetcher(rpcUrl, 'confirmed');
 const rootsPda = deriveRootsPdaSync(0).address;
 
 const privacyMode = process.env.AUDREN_PRIVACY_MODE === 'fast' ? 'fast' : 'strict';
-const { pool, lanes, discoveredNotes } = await syncCompactStoreWithRpc({
-  store,
-  fvk,
-  fetchBatch,
-  privacyMode,
-});
+let pool;
+let lanes;
+let discoveredNotes = 0;
+let syncRounds = 0;
+const MAX_SYNC_ROUNDS = 64;
+for (;;) {
+  const res = await syncCompactStoreWithRpc({
+    store,
+    fvk,
+    fetchBatch,
+    privacyMode,
+  });
+  pool = res.pool;
+  lanes = res.lanes;
+  discoveredNotes += res.discoveredNotes;
+  syncRounds += 1;
+  if (!res.incomplete || syncRounds >= MAX_SYNC_ROUNDS) break;
+}
 
 const unspent = store.unspentNotes();
 let rootSummary = null;

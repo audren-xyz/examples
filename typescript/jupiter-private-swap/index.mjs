@@ -13,6 +13,7 @@
 
 import assert from 'node:assert/strict';
 import {
+  AUDREN_AUDITED_SWAP_ROUTERS,
   AUDREN_DEFAULT_RELAY_URL,
   AUDREN_PROGRAM_ID,
   AudrenRelayClient,
@@ -54,15 +55,18 @@ if (process.env.LIVE_QUOTE === '1') {
   });
   const quoteObj = quoteRes.quote ?? quoteRes;
   const provider = String(quoteRes.provider ?? quoteObj.provider ?? 'jupiter');
-  const swapRes = await relay.buildSwapInstructions({
-    provider,
-    quoteResponse: quoteObj.rawQuote ?? quoteObj,
-    inputMint: USDC_MINT,
-    outputMint: WSOL_MINT,
-    cluster: 'mainnet',
-    shardId: 0,
-    ...(quoteRes.relayerPubkey ? { relayerPubkey: quoteRes.relayerPubkey } : {}),
-  });
+  const swapRes = await relay.buildSwapInstructions(
+    {
+      provider,
+      quoteResponse: quoteObj.rawQuote ?? quoteObj,
+      inputMint: USDC_MINT,
+      outputMint: WSOL_MINT,
+      cluster: 'mainnet',
+      shardId: 0,
+      ...(quoteRes.relayerPubkey ? { relayerPubkey: quoteRes.relayerPubkey } : {}),
+    },
+    { allowedRouterPrograms: AUDREN_AUDITED_SWAP_ROUTERS },
+  );
   const prepared = await prepareEscrowAccounts({
     poolId: 0,
     shardId: 0,
