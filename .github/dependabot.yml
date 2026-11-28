@@ -10,13 +10,8 @@ updates:
           - minor
           - patch
     ignore:
-      - dependency-name: 'ark-*'
-        update-types:
-          - version-update:semver-major
-      - dependency-name: 'solana-*'
-        update-types:
-          - version-update:semver-major
-      - dependency-name: tracing-subscriber
+      # Block breaking major bumps (arkworks 0.5, Agave 4.3, rand 0.8, Cargo 0.x majors).
+      - dependency-name: '*'
         update-types:
           - version-update:semver-major
   - package-ecosystem: npm
@@ -28,6 +23,10 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      - dependency-name: '*'
+        update-types:
+          - version-update:semver-major
   - package-ecosystem: github-actions
     directory: /
     schedule:
