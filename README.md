@@ -19,6 +19,8 @@
 
 Standardized, runnable examples across all **4 official Audren SDKs — Rust, TypeScript (`@audren/sdk` + WASM prover), Swift (iOS/macOS), and Kotlin (Android/JVM)** — executing the exact same **6 building blocks** (Keys, BIP-350 Bech32m `aud1...` addresses & `DefiSessionKeypair`, 12 PDAs including inline dual-ring `GlobalRootHistory` & zero-copy decoders, versioned `106 B` SoA memos & zero-indexer `CompactWalletStore`, `192 B` BN254 Groth16 & 9 instructions with zero-crank auto-`OpenPage` and tight CU limits in a single Transaction v1, Mode 1 Selective Disclosure & Mode 2 `FullViewingKey`, and Relayer / `ExecViaEscrow` CPI) and verified in CI for **100% byte-for-byte canonical stdout parity across all 4 languages**.
 
+For full engineering rules, toolchain pins, and all 10 environment variables, see [`AGENTS.md`](./AGENTS.md).
+
 - **Program ID:** `AUDRBK6kVkQoEGm3EB7swd34SUPqrHZeNEkB5vZWVSv3` (`PROTOCOL_VERSION = 1`, release `1.3.0`)
 - **Canonical Pool `#0` PDA (`audren_pool`):** `5Bvt5f5QMfsVb9TyX8bzkRMvAX6JSWwRtnymGveF9U3G`
 - **Canonical `GlobalRootHistory` `#0` PDA (`audren_roots`):** `249YJTuRtiKAnh346Tc18kF9bHrktdrTzyJMtvUKUgC7` (bump `254`, `10,216 B` `AUD1RT01` dual-ring instant spendability on `~150ms` Alpenglow confirmation, zero cranks)
@@ -31,12 +33,14 @@ Standardized, runnable examples across all **4 official Audren SDKs — Rust, Ty
 
 | Language | Quickstart Path | Official SDK Consumed | Additional Examples |
 | --- | --- | --- | --- |
-| **Rust** | [`rust/quickstart`](./rust/quickstart) | `audren-client` + `audren-core` | [`rust/shielded-transfer`](./rust/shielded-transfer) (zero-crank auto-`OpenPage` + Transaction v1 `0x81` with tight CU limits), [`rust/institutional-audit`](./rust/institutional-audit) (Mode 1 & Mode 2) |
-| **TypeScript** | [`typescript/quickstart`](./typescript/quickstart) | `@audren/sdk` + `@audren/sdk/prover` (WASM) | [`typescript/dataslice-scanner`](./typescript/dataslice-scanner) (zero-indexer `CompactWalletStore` + `GlobalRootHistory` RPC sync), [`typescript/jupiter-private-swap`](./typescript/jupiter-private-swap) (`ExecViaEscrow` Tag 6 + tight CU limits), [`typescript/kamino-private-defi`](./typescript/kamino-private-defi) (Kamino Lending supply/redeem & Kamino Prime USDC Yield Vault deposit/withdraw via `ExecViaEscrow` Tag 6) |
+| **Rust** | [`rust/quickstart`](./rust/quickstart) | `audren-client` (re-exporting `audren-core` & `audren-circuits`) | [`rust/shielded-transfer`](./rust/shielded-transfer) (zero-crank auto-`OpenPage` + Transaction v1 `0x81` with tight CU limits), [`rust/institutional-audit`](./rust/institutional-audit) (Mode 1 & Mode 2) |
+| **TypeScript** | [`typescript/quickstart`](./typescript/quickstart) | `@audren/sdk` + `@audren/sdk/prover` (WASM) | [`typescript/dataslice-scanner`](./typescript/dataslice-scanner) (zero-indexer `CompactWalletStore` + `GlobalRootHistory` RPC sync; defaults to `privacyMode: 'strict'` full `MemoPage` batches, with opt-in `AUDREN_PRIVACY_MODE=fast` `dataSlice` on `> 25` pages), [`typescript/jupiter-private-swap`](./typescript/jupiter-private-swap) (`ExecViaEscrow` Tag 6 + tight CU limits; set `LIVE_QUOTE=1` for live relayer quote), [`typescript/kamino-private-defi`](./typescript/kamino-private-defi) (Kamino Lending supply/redeem & Kamino Prime USDC Yield Vault deposit/withdraw via `ExecViaEscrow` Tag 6) |
 | **Swift (iOS / macOS)** | [`swift/quickstart`](./swift/quickstart) | `AudrenSDK` (`packages/swift` via UniFFI) | — |
 | **Kotlin (Android / JVM)** | [`kotlin/quickstart`](./kotlin/quickstart) | `xyz.audren.sdk` (`packages/kotlin` via UniFFI + JNA) | — |
 
-## Quickstart
+## Prerequisites & Quickstart
+
+**Pinned toolchains (matching CI):** Rust `1.97.1`, Node `22+`, `pnpm 10`, JDK `21` + Gradle `9.7.1` (Kotlin; no `./gradlew` wrapper), and macOS 13+ / Swift `5.10` (Swift).
 
 Clone `audren` beside `examples`:
 
@@ -47,10 +51,16 @@ git clone https://github.com/audren-xyz/examples.git
 
 ### 1. Rust (`audren-client`)
 
+*(Run inside a subshell in `examples/` so rustup automatically picks up `examples/rust-toolchain.toml` `1.97.1` without changing your working directory for Sections 2–4.)*
+
 ```bash
-cargo run --release --manifest-path examples/rust/Cargo.toml -p audren-example-quickstart
-cargo run --manifest-path examples/rust/Cargo.toml -p audren-example-institutional-audit
-cargo run --manifest-path examples/rust/Cargo.toml -p audren-example-shielded-transfer
+(
+  cd examples
+  cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+  cargo run --release --manifest-path rust/Cargo.toml -p audren-example-quickstart
+  cargo run --manifest-path rust/Cargo.toml -p audren-example-institutional-audit
+  cargo run --manifest-path rust/Cargo.toml -p audren-example-shielded-transfer
+)
 ```
 
 ### 2. TypeScript (`@audren/sdk` + `@audren/sdk/prover` WASM)
@@ -66,21 +76,38 @@ SOLANA_RPC_URL="https://your-solana-rpc" pnpm --dir examples/typescript scan
 
 ### 3. Swift (iOS 15+ / macOS 13+ — `AudrenSDK`)
 
+Bindings are already committed in `audren/packages/swift/` — build only the native Rust library:
+
 ```bash
-(cd audren && ./scripts/build-mobile-sdks.sh bindings)
+(cd audren && cargo build -p audren-ffi --release)
 (cd examples/swift/quickstart && swift run)
 ```
 
 ### 4. Kotlin (Android API 24+ / JVM 21+ — `xyz.audren.sdk`)
 
+Bindings are already committed in `audren/packages/kotlin/` — build only the native Rust library (requires JDK `21` + Gradle `9.7.1`):
+
 ```bash
-(cd audren && ./scripts/build-mobile-sdks.sh bindings)
+(cd audren && cargo build -p audren-ffi --release)
 (cd examples/kotlin/quickstart && gradle run)
 ```
 
-> Override the sibling `../audren` path for `spec/test-vectors.json` and Swift/Kotlin local SDK resolution with `AUDREN_REPO_DIR=/path/to/audren` (TypeScript `package.json` resolves `file:../../audren/packages/sdk`, and Rust examples depend on `audren-xyz/audren` via Cargo git).
+### Verify 4-Language Byte-for-Byte Stdout Parity
+
+```bash
+export AUDREN_REPO_DIR="$(pwd)/audren"
+(cd examples && cargo run --release --quiet --manifest-path rust/Cargo.toml -p audren-example-quickstart) > /tmp/out-rust.txt
+pnpm --dir examples/typescript --silent quickstart > /tmp/out-ts.txt
+(cd examples/kotlin/quickstart && gradle -q run --no-daemon) > /tmp/out-kotlin.txt
+(cd examples/swift/quickstart && swift run -q 2>/dev/null || swift run) | sed -n '/^\[1\/6 KEYS\]/,$p' > /tmp/out-swift.txt  # macOS
+diff -u /tmp/out-rust.txt /tmp/out-ts.txt && diff -u /tmp/out-rust.txt /tmp/out-kotlin.txt
+```
+
+> Override the sibling `../audren` path for `spec/test-vectors.json` and Swift/Kotlin local SDK resolution with `AUDREN_REPO_DIR=/path/to/audren` (and native FFI dir with `AUDREN_FFI_LIB_DIR`; TypeScript `package.json` resolves `file:../../audren/packages/sdk`, and Rust examples track `audren-xyz/audren` `main` via Cargo git). See [`AGENTS.md`](./AGENTS.md#3-environment-variables-complete-reference) for all 10 environment variables.
 
 ## Scope and safety
+
+> **Deterministic test seeds:** `quickstart` and `institutional-audit` intentionally use fixed test-vector seeds from `spec/test-vectors.json` to prove byte-for-byte parity. Always generate wallet seeds from an OS CSPRNG (`OsRng`, `crypto.getRandomValues`, `SecRandomCopyBytes`, `SecureRandom`) in production.
 
 Audren verifies proofs under the BGM17 Groth16 ceremony keys anchored to the official Hermez Perpetual Powers of Tau (54 contributions plus a beacon) plus Audren's verifiable Phase-2 ceremony (two Audren-generated contributions plus a live drand Quicknet & Solana Mainnet beacon, `ceremony/transcript.json`), and remains pre-audit with mutable upgrade authority pending independent security review. Unified deposits (`Deposit`, Tag 3, supporting Native SOL via `SyncNative` WSOL as well as Classic SPL & Token-2022 with inline `GlobalRootHistory` updates), public withdrawals (`Transact`, Tag 5, `ASSET_MODE_PUBLIC` + optional `WITHDRAW_FLAG_UNWRAP_WSOL`), external DeFi CPI calls (`ExecViaEscrow`, Tag 6), and stateful positions opened by deterministic `DefiSessionKeypair` wallets remain observable on Solana.
 
