@@ -6,4 +6,4 @@ license = "Apache-2.0"
 
 [dependencies]
 audren-client = { git = "https://github.com/audren-xyz/audren.git", branch = "main" }
-rand = "0.8.5"
+rand = "0.10.4"
