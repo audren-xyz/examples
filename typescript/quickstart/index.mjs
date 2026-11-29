@@ -1,5 +1,5 @@
 /**
- * Audren v1 Canonical 6-Building-Block Quickstart (TypeScript SDK — `@audren/sdk` + `@audren/sdk/prover` WASM).
+ * Audren v1 Canonical 6-Building-Block Quickstart (TypeScript SDK — `@audren-xyz/sdk` + `@audren-xyz/sdk/prover` WASM).
  *
  * Runs completely offline (zero RPC required) against `spec/test-vectors.json` and emits
  * 100% byte-for-byte identical canonical stdout across Rust, TypeScript, Swift, and Kotlin.
@@ -59,12 +59,12 @@ import {
   prepareDynamicSwapMemo,
   tryDecryptAndVerifyMemo,
   verifySelectiveDisclosureProof,
-} from '@audren/sdk';
+} from '@audren-xyz/sdk';
 import {
   AudrenWasmProver,
   dummyInputWitness,
   dummyOutputWitness,
-} from '@audren/sdk/prover';
+} from '@audren-xyz/sdk/prover';
 
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const toHex = (b) => Buffer.from(b).toString('hex');

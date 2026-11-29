@@ -17,7 +17,7 @@
   <a href="https://audren.xyz/developers/"><img src="https://img.shields.io/badge/docs-audren.xyz%2Fdevelopers-C83E2B" alt="Developers Docs" /></a>
 </p>
 
-Standardized, runnable examples across all **4 official Audren SDKs — Rust, TypeScript (`@audren/sdk` + WASM prover), Swift (iOS/macOS), and Kotlin (Android/JVM)** — executing the exact same **6 building blocks** (Keys, BIP-350 Bech32m `aud1...` addresses & `DefiSessionKeypair`, 12 PDAs including inline dual-ring `GlobalRootHistory` & zero-copy decoders, versioned `106 B` SoA memos & zero-indexer `CompactWalletStore`, `192 B` BN254 Groth16 & 9 instructions with zero-crank auto-`OpenPage` and tight CU limits in a single Transaction v1, Mode 1 Selective Disclosure & Mode 2 `FullViewingKey`, and Relayer / `ExecViaEscrow` CPI) and verified in CI for **100% byte-for-byte canonical stdout parity across all 4 languages**.
+Standardized, runnable examples across all **4 official Audren SDKs — Rust, TypeScript (`@audren-xyz/sdk` + WASM prover), Swift (iOS/macOS), and Kotlin (Android/JVM)** — executing the exact same **6 building blocks** (Keys, BIP-350 Bech32m `aud1...` addresses & `DefiSessionKeypair`, 12 PDAs including inline dual-ring `GlobalRootHistory` & zero-copy decoders, versioned `106 B` SoA memos & zero-indexer `CompactWalletStore`, `192 B` BN254 Groth16 & 9 instructions with zero-crank auto-`OpenPage` and tight CU limits in a single Transaction v1, Mode 1 Selective Disclosure & Mode 2 `FullViewingKey`, and Relayer / `ExecViaEscrow` CPI) and verified in CI for **100% byte-for-byte canonical stdout parity across all 4 languages**.
 
 For full engineering rules, toolchain pins, and all 10 environment variables, see [`AGENTS.md`](./AGENTS.md).
 
@@ -34,7 +34,7 @@ For full engineering rules, toolchain pins, and all 10 environment variables, se
 | Language | Quickstart Path | Official SDK Consumed | Additional Examples |
 | --- | --- | --- | --- |
 | **Rust** | [`rust/quickstart`](./rust/quickstart) | `audren-client` (re-exporting `audren-core` & `audren-circuits`) | [`rust/shielded-transfer`](./rust/shielded-transfer) (zero-crank auto-`OpenPage` + Transaction v1 `0x81` with tight CU limits), [`rust/institutional-audit`](./rust/institutional-audit) (Mode 1 & Mode 2) |
-| **TypeScript** | [`typescript/quickstart`](./typescript/quickstart) | `@audren/sdk` + `@audren/sdk/prover` (WASM) | [`typescript/dataslice-scanner`](./typescript/dataslice-scanner) (zero-indexer `CompactWalletStore` + `GlobalRootHistory` RPC sync; defaults to `privacyMode: 'strict'` full `MemoPage` batches, with opt-in `AUDREN_PRIVACY_MODE=fast` `dataSlice` on `> 25` pages), [`typescript/jupiter-private-swap`](./typescript/jupiter-private-swap) (`ExecViaEscrow` Tag 6 + tight CU limits; set `LIVE_QUOTE=1` for live relayer quote), [`typescript/kamino-private-defi`](./typescript/kamino-private-defi) (Kamino Lending supply/redeem & Kamino Prime USDC Yield Vault deposit/withdraw via `ExecViaEscrow` Tag 6) |
+| **TypeScript** | [`typescript/quickstart`](./typescript/quickstart) | `@audren-xyz/sdk` + `@audren-xyz/sdk/prover` (WASM) | [`typescript/dataslice-scanner`](./typescript/dataslice-scanner) (zero-indexer `CompactWalletStore` + `GlobalRootHistory` RPC sync; defaults to `privacyMode: 'strict'` full `MemoPage` batches, with opt-in `AUDREN_PRIVACY_MODE=fast` `dataSlice` on `> 25` pages), [`typescript/jupiter-private-swap`](./typescript/jupiter-private-swap) (`ExecViaEscrow` Tag 6 + tight CU limits; set `LIVE_QUOTE=1` for live relayer quote), [`typescript/kamino-private-defi`](./typescript/kamino-private-defi) (Kamino Lending supply/redeem & Kamino Prime USDC Yield Vault deposit/withdraw via `ExecViaEscrow` Tag 6) |
 | **Swift (iOS / macOS)** | [`swift/quickstart`](./swift/quickstart) | `AudrenSDK` (`packages/swift` via UniFFI) | — |
 | **Kotlin (Android / JVM)** | [`kotlin/quickstart`](./kotlin/quickstart) | `xyz.audren.sdk` (`packages/kotlin` via UniFFI + JNA) | — |
 
@@ -63,11 +63,12 @@ git clone https://github.com/audren-xyz/examples.git
 )
 ```
 
-### 2. TypeScript (`@audren/sdk` + `@audren/sdk/prover` WASM)
+### 2. TypeScript (`@audren-xyz/sdk` + `@audren-xyz/sdk/prover` WASM)
+
+`examples/typescript` installs the published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) directly from npm (upgrade anytime with `pnpm --dir examples/typescript update @audren-xyz/sdk --latest`):
 
 ```bash
-pnpm --dir audren/packages/sdk install --frozen-lockfile && pnpm --dir audren/packages/sdk build
-pnpm --dir examples/typescript install
+pnpm --dir examples/typescript install --frozen-lockfile
 pnpm --dir examples/typescript quickstart
 pnpm --dir examples/typescript swap-plan
 pnpm --dir examples/typescript kamino-defi
@@ -103,7 +104,7 @@ pnpm --dir examples/typescript --silent quickstart > /tmp/out-ts.txt
 diff -u /tmp/out-rust.txt /tmp/out-ts.txt && diff -u /tmp/out-rust.txt /tmp/out-kotlin.txt
 ```
 
-> Override the sibling `../audren` path for `spec/test-vectors.json` and Swift/Kotlin local SDK resolution with `AUDREN_REPO_DIR=/path/to/audren` (and native FFI dir with `AUDREN_FFI_LIB_DIR`; TypeScript `package.json` resolves `file:../../audren/packages/sdk`, and Rust examples track `audren-xyz/audren` `main` via Cargo git). See [`AGENTS.md`](./AGENTS.md#3-environment-variables-complete-reference) for all 10 environment variables.
+> Override the sibling `../audren` path for `spec/test-vectors.json` and Swift/Kotlin local SDK resolution with `AUDREN_REPO_DIR=/path/to/audren` (and native FFI dir with `AUDREN_FFI_LIB_DIR`; TypeScript `package.json` resolves published `@audren-xyz/sdk` from npm, and Rust examples track `audren-xyz/audren` `main` via Cargo git). See [`AGENTS.md`](./AGENTS.md#3-environment-variables-complete-reference) for all 10 environment variables.
 
 ## Scope and safety
 

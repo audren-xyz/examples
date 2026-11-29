@@ -54,14 +54,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - name: Build @audren/sdk and run TypeScript examples (including WASM Groth16 prover)
+      - name: Install published @audren-xyz/sdk and run TypeScript examples (including WASM Groth16 prover)
         env:
           AUDREN_REPO_DIR: ${{ github.workspace }}/audren
         run: |
           set -euo pipefail
-          pnpm --dir audren/packages/sdk install --frozen-lockfile
-          pnpm --dir audren/packages/sdk build
-          pnpm --dir examples/typescript install
+          pnpm --dir examples/typescript install --frozen-lockfile
           pnpm --dir examples/typescript --silent quickstart | tee /tmp/out-ts.txt
           pnpm --dir examples/typescript swap-plan
           pnpm --dir examples/typescript kamino-defi

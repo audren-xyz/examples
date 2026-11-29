@@ -1,7 +1,7 @@
 /**
  * Audren v1.3.0 Example — Private Kamino Lending & Yield Vaults via `ExecViaEscrow` (`Tag 6`).
  *
- * Demonstrates building and verifying `ExecViaEscrow` (`Tag 6`) instructions through `@audren/sdk`
+ * Demonstrates building and verifying `ExecViaEscrow` (`Tag 6`) instructions through `@audren-xyz/sdk`
  * for two real Solana Mainnet single-call DeFi protocols (zero outer user signers — Audren's
  * sharded `audren_escrow` PDA signs via `invoke_signed`):
  *   1. Kamino Lending (`KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD`) Main Market USDC Reserve:
@@ -46,7 +46,7 @@ import {
   prepareDynamicSwapMemo,
   prepareEscrowAccounts,
   recommendedExecViaEscrowCuLimit,
-} from '@audren/sdk';
+} from '@audren-xyz/sdk';
 
 const POOL_ID = 0;
 const SHARD_ID = 0;

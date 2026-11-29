@@ -3,7 +3,6 @@ rust/target/
 
 # TypeScript / Node
 typescript/node_modules/
-typescript/pnpm-lock.yaml
 
 # SwiftPM
 swift/quickstart/.build/

@@ -1,5 +1,5 @@
 /**
- * Audren v1.3.0 Example — Isolated Escrow Account Mapping for `ExecViaEscrow` (`Tag 6`) using `@audren/sdk`.
+ * Audren v1.3.0 Example — Isolated Escrow Account Mapping for `ExecViaEscrow` (`Tag 6`) using `@audren-xyz/sdk`.
  *
  * Derives canonical Pool #0 `audren_roots` (`GlobalRootHistory`) and `audren_escrow` shard 0 PDA &
  * Classic SPL ATAs, maps router accounts cleanly with zero outer signers (Audren signs via
@@ -25,7 +25,7 @@ import {
   deriveRootsPdaSync,
   prepareEscrowAccounts,
   recommendedExecViaEscrowCuLimit,
-} from '@audren/sdk';
+} from '@audren-xyz/sdk';
 
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 
@@ -76,7 +76,7 @@ if (process.env.LIVE_QUOTE === '1') {
   });
   const outerSigners = prepared.accounts.filter((a) => a.isSigner).length;
   assert.equal(outerSigners, 0);
-  console.log('Live ExecViaEscrow route verified via @audren/sdk:', {
+  console.log('Live ExecViaEscrow route verified via @audren-xyz/sdk:', {
     provider,
     rootsPda,
     escrowPda: prepared.escrowPda,
@@ -103,7 +103,7 @@ if (process.env.LIVE_QUOTE === '1') {
   });
   const outerSigners = prepared.accounts.filter((a) => a.isSigner).length;
   assert.equal(outerSigners, 0);
-  console.log('Offline ExecViaEscrow (Tag 6) account mapping via @audren/sdk:');
+  console.log('Offline ExecViaEscrow (Tag 6) account mapping via @audren-xyz/sdk:');
   console.log({
     audrenProgramId: AUDREN_PROGRAM_ID,
     rootsPda,
