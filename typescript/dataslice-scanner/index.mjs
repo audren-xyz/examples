@@ -14,9 +14,10 @@
 
 import { randomBytes } from 'node:crypto';
 import {
+  AUDREN_DEFAULT_DEVNET_RELAY_URL,
   AUDREN_DEFAULT_RELAY_URL,
   AUDREN_PROGRAM_ID,
-  AudrenRelayClient,
+  AudrenGatewayClient,
   CompactWalletStore,
   ROOT_RING_EPOCH,
   createSolanaRpcBatchFetcher,
@@ -134,11 +135,14 @@ const cluster =
       : 'mainnet';
 
 try {
-  const relay = new AudrenRelayClient(process.env.AUDREN_RELAY_URL ?? AUDREN_DEFAULT_RELAY_URL);
-  const info = await relay.getInfo(cluster);
-  console.log('\n=== Audren Privacy Relayer Info ===');
+  const defaultGatewayUrl =
+    cluster === 'devnet' ? AUDREN_DEFAULT_DEVNET_RELAY_URL : AUDREN_DEFAULT_RELAY_URL;
+  const gateway = new AudrenGatewayClient(process.env.AUDREN_RELAY_URL ?? defaultGatewayUrl);
+  const info = await gateway.getInfo(cluster);
+  console.log('\n=== Audren Gateway Info ===');
   console.log({
-    relayUrl: relay.baseUrl,
+    gatewayUrl: gateway.baseUrl,
+    spec: info.spec ?? 'audren-gateway/v1',
     protocolVersion: info.protocolVersion,
     cluster: info.cluster,
     rootsPda: info.rootsPda ?? rootsPda,
@@ -146,5 +150,5 @@ try {
     relayerShieldedAddress: info.relayerShieldedAddress ?? null,
   });
 } catch (err) {
-  console.log(`\n(Relayer info check skipped: ${err instanceof Error ? err.message : String(err)})`);
+  console.log(`\n(Gateway info check skipped: ${err instanceof Error ? err.message : String(err)})`);
 }

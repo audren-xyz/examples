@@ -27,6 +27,7 @@ For full engineering rules, toolchain pins, and all environment variables, see [
 - **Canonical Vault Authority `#0` PDA (`audren_vault_auth`):** `3aMtBvVMatfBvoBWQaTxCPwQ2SWyW5ejceVgLFTtk2WF`
 - **Canonical Pool `#0` ALTs (`73` entries, frozen):** Mainnet `CJgLKw3FTErb3MhmkphyMv28gBxmqSfjfATXypabmL3A` · Devnet `7bwvhuVsmjjXJ1ZPMw2RQpkdwnYKy7upobbdV4FKrCry`
 - **Core Protocol & 4 Official SDKs:** [`audren-xyz/audren`](https://github.com/audren-xyz/audren)
+- **Open-Source Gateway v1 Reference (`audren-gateway/v1`, 100% optional):** [`audren-xyz/gateway`](https://github.com/audren-xyz/gateway) — self-hostable Cloudflare Workers reference, OpenAPI 3.1 contract, 24-check conformance CLI, and signed OFAC screening publisher. Using any Gateway is strictly optional: users can submit directly with their own wallet or fund a one-time burner wallet from inside Audren (`WITHDRAW_FLAG_UNWRAP_WSOL`) to pay Solana transaction fees and priority fees with zero gateway involvement.
 - **Canonical Conformance Vectors:** [`spec/test-vectors.json`](https://github.com/audren-xyz/audren/blob/main/spec/test-vectors.json)
 
 ## Standardized 6-Building-Block Quickstarts (All 4 Languages)
@@ -65,7 +66,7 @@ git clone https://github.com/audren-xyz/examples.git
 
 ### 2. TypeScript (`@audren-xyz/sdk` + `@audren-xyz/sdk/prover` WASM)
 
-`examples/typescript` installs the published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) directly from npm (upgrade anytime with `pnpm --dir examples/typescript update @audren-xyz/sdk --latest`):
+`examples/typescript` installs the published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) directly from npm (upgrade anytime with `pnpm --dir examples/typescript update @audren-xyz/sdk --latest`). Note that `swap-plan`, `kamino-defi`, and `scan` run completely standalone without cloning `audren`, while `quickstart` reads `spec/test-vectors.json` from the sibling `../audren` checkout (or `AUDREN_REPO_DIR`):
 
 ```bash
 pnpm --dir examples/typescript install --frozen-lockfile
