@@ -1,22 +1,24 @@
 /**
- * Audren v1.3.0 Example — Isolated Escrow Account Mapping for `ExecViaEscrow` (`Tag 6`) using `@audren-xyz/sdk`.
+ * Audren v1.3.0 Example — Plug-and-Play Multi-Aggregator Private Swap Planning (`ExecViaEscrow`, Tag 6)
+ * using `@audren-xyz/sdk`'s `AudrenSwapRouter`.
  *
- * Derives canonical Pool #0 `audren_roots` (`GlobalRootHistory`) and `audren_escrow` shard 0 PDA &
- * Classic SPL ATAs, maps router accounts cleanly with zero outer signers (Audren signs via
- * `invoke_signed`), computes calibrated tight Compute Unit budgets via
- * `recommendedExecViaEscrowCuLimit`, and prints synced `JUPITER_CPI_EXCLUDED_DEXES`.
+ * Abstracts Jupiter, DFlow, OKX (WebCrypto HMAC-SHA256), Titan, Bedrock, and custom adapters
+ * behind one uniform `planPrivateSwap()` call with `'auto'` parallel best-price racing,
+ * quote-time `escrow` PDA binding, PDA-CPI excluded venue filtering, fail-closed
+ * `AUDREN_AUDITED_SWAP_ROUTERS` verification, and Solana transaction-wide writability promotion.
  *
  * Run (from `typescript/`):
- *   pnpm swap-plan                  # offline escrow-account planning
- *   LIVE_QUOTE=1 pnpm swap-plan     # live Mainnet route via AudrenRelayClient
+ *   pnpm swap-plan                                  # offline multi-aggregator escrow planning
+ *   JUPITER_API_KEY=... LIVE_QUOTE=1 pnpm swap-plan # live Mainnet best-price race across configured keys
+ *   # Also plug in any combination of DFLOW_API_KEY, OKX_API_KEY/OKX_SECRET_KEY/OKX_PASSPHRASE,
+ *   # TITAN_API_KEY, or BEDROCK_API_URL — `AudrenSwapRouter.fromEnv(process.env)` races all of them!
  */
 
 import assert from 'node:assert/strict';
 import {
   AUDREN_AUDITED_SWAP_ROUTERS,
-  AUDREN_DEFAULT_RELAY_URL,
   AUDREN_PROGRAM_ID,
-  AudrenRelayClient,
+  AudrenSwapRouter,
   CLASSIC_TOKEN_PROGRAM_ID,
   JUPITER_CPI_EXCLUDED_DEXES,
   WSOL_MINT,
@@ -42,47 +44,38 @@ const { address: escrowWsolAta } = deriveAssociatedTokenAddressSync(
   CLASSIC_TOKEN_PROGRAM_ID,
 );
 
+const router = AudrenSwapRouter.fromEnv(process.env);
+const configuredProviders = router.listProviders().filter((p) => p.enabled).map((p) => p.id);
+
 if (process.env.LIVE_QUOTE === '1') {
-  const relay = new AudrenRelayClient(process.env.AUDREN_RELAY_URL ?? AUDREN_DEFAULT_RELAY_URL);
-  const quoteRes = await relay.quoteSwap({
-    inputMint: USDC_MINT,
-    outputMint: WSOL_MINT,
-    amount: '10000000',
-    slippageBps: 50,
-    cluster: 'mainnet',
-    shardId: 0,
-    maxAccounts: 28,
-  });
-  const quoteObj = quoteRes.quote ?? quoteRes;
-  const provider = String(quoteRes.provider ?? quoteObj.provider ?? 'jupiter');
-  const swapRes = await relay.buildSwapInstructions(
-    {
-      provider,
-      quoteResponse: quoteObj.rawQuote ?? quoteObj,
-      inputMint: USDC_MINT,
-      outputMint: WSOL_MINT,
-      cluster: 'mainnet',
-      shardId: 0,
-      ...(quoteRes.relayerPubkey ? { relayerPubkey: quoteRes.relayerPubkey } : {}),
-    },
-    { allowedRouterPrograms: AUDREN_AUDITED_SWAP_ROUTERS },
-  );
-  const prepared = await prepareEscrowAccounts({
+  if (configuredProviders.length === 0) {
+    throw new Error(
+      'LIVE_QUOTE=1 requires at least one aggregator credential in env (JUPITER_API_KEY, DFLOW_API_KEY, OKX_API_KEY/OKX_SECRET_KEY/OKX_PASSPHRASE, TITAN_API_KEY, or BEDROCK_API_URL)',
+    );
+  }
+  const plan = await router.planPrivateSwap({
+    provider: process.env.SWAP_PROVIDER ?? 'auto',
     poolId: 0,
     shardId: 0,
     inputMint: USDC_MINT,
     outputMint: WSOL_MINT,
-    actionAccounts: swapRes.swapInstruction.accounts,
+    amount: '10000000',
+    slippageBps: 50,
+    maxAccounts: 28,
   });
-  const outerSigners = prepared.accounts.filter((a) => a.isSigner).length;
+  const outerSigners = plan.prepared.accounts.filter((a) => a.isSigner).length;
   assert.equal(outerSigners, 0);
-  console.log('Live ExecViaEscrow route verified via @audren-xyz/sdk:', {
-    provider,
+  console.log('Live multi-aggregator ExecViaEscrow plan verified via AudrenSwapRouter:', {
+    configuredProviders,
+    winnerProvider: plan.provider,
+    outAmount: plan.quote.outAmount,
+    candidates: plan.candidates,
+    routerProgramId: plan.instructions.swapInstruction.programId,
     rootsPda,
-    escrowPda: prepared.escrowPda,
-    outerRouterAccountCount: prepared.accounts.length,
+    escrowPda: plan.prepared.escrowPda,
+    outerRouterAccountCount: plan.prepared.accounts.length,
     outerSigners,
-    recommendedCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 600_000 }),
+    computeUnitLimit: plan.instructions.computeUnitLimit,
     excludedDexesCount: JUPITER_CPI_EXCLUDED_DEXES.length,
   });
 } else {
@@ -103,9 +96,11 @@ if (process.env.LIVE_QUOTE === '1') {
   });
   const outerSigners = prepared.accounts.filter((a) => a.isSigner).length;
   assert.equal(outerSigners, 0);
-  console.log('Offline ExecViaEscrow (Tag 6) account mapping via @audren-xyz/sdk:');
+  console.log('Offline ExecViaEscrow (Tag 6) multi-aggregator account mapping via @audren-xyz/sdk:');
   console.log({
     audrenProgramId: AUDREN_PROGRAM_ID,
+    supportedBuiltins: router.listProviders().map((p) => p.id),
+    auditedRouters: AUDREN_AUDITED_SWAP_ROUTERS,
     rootsPda,
     escrowPda: prepared.escrowPda,
     escrowInAta: prepared.escrowInAta,
