@@ -21,7 +21,7 @@ Standardized, runnable examples across all **4 official Audren SDKs — Rust, Ty
 
 For full engineering rules, toolchain pins, and all environment variables, see [`AGENTS.md`](./AGENTS.md).
 
-- **Program ID:** `AUDRBK6kVkQoEGm3EB7swd34SUPqrHZeNEkB5vZWVSv3` (`PROTOCOL_VERSION = 1`, release `1.3.0`)
+- **Program ID:** `AUDRBK6kVkQoEGm3EB7swd34SUPqrHZeNEkB5vZWVSv3` (`PROTOCOL_VERSION = 1`, release `1.5.0`)
 - **Canonical Pool `#0` PDA (`audren_pool`):** `5Bvt5f5QMfsVb9TyX8bzkRMvAX6JSWwRtnymGveF9U3G`
 - **Canonical `GlobalRootHistory` `#0` PDA (`audren_roots`):** `249YJTuRtiKAnh346Tc18kF9bHrktdrTzyJMtvUKUgC7` (bump `254`, `10,216 B` `AUD1RT01` dual-ring instant spendability on `~150ms` Alpenglow confirmation, zero cranks)
 - **Canonical Vault Authority `#0` PDA (`audren_vault_auth`):** `3aMtBvVMatfBvoBWQaTxCPwQ2SWyW5ejceVgLFTtk2WF`

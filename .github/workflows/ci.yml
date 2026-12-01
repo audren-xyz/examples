@@ -10,7 +10,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -23,6 +23,7 @@ jobs:
   rust-ts-kotlin-parity:
     name: Rust, TypeScript (WASM) & Kotlin Examples (+ Cross-SDK Parity)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -91,6 +92,7 @@ jobs:
   swift-parity:
     name: Swift (iOS/macOS) Example (+ Rust Parity)
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:

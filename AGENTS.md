@@ -4,7 +4,7 @@ Rules, toolchains, environment variables, and verification commands for maintain
 
 ## 1. Core Principles
 
-- **Import the Real SDKs (Zero Hand-Rolled Constants):** Every example across Rust (`audren-client`), TypeScript (`@audren-xyz/sdk` + `@audren-xyz/sdk/prover`), Swift (`AudrenSDK`), and Kotlin (`xyz.audren.sdk`) consumes the official SDKs from [`audren-xyz/audren`](https://github.com/audren-xyz/audren) (`v1.3.0`, `main` branch). Never duplicate PDA seeds, account offsets, binary decoders, CU limit constants, or `JUPITER_CPI_EXCLUDED_DEXES`.
+- **Import the Real SDKs (Zero Hand-Rolled Constants):** Every example across Rust (`audren-client`), TypeScript (`@audren-xyz/sdk` + `@audren-xyz/sdk/prover`), Swift (`AudrenSDK`), and Kotlin (`xyz.audren.sdk`) consumes the official SDKs from [`audren-xyz/audren`](https://github.com/audren-xyz/audren) (`v1.5.0`, `main` branch). Never duplicate PDA seeds, account offsets, binary decoders, CU limit constants, or `JUPITER_CPI_EXCLUDED_DEXES`.
   - **Documented UniFFI exception:** `swift/quickstart` and `kotlin/quickstart` currently inline `ZERO_HASHES_4ARY`, standard SPL/System addresses, and the `4,611 B` witness binary serializer because `crates/audren-ffi` does not yet export witness-assembly helpers. Everything else (keys, PDAs, decoders, memos, prover, builders, CU helpers) must call `AudrenSDK` / `xyz.audren.sdk`.
 - **Six Standardized Building Blocks & Byte-for-Byte 4-Language Parity:** Every language maintains a runnable offline `quickstart` covering the exact same 6 building blocks (`Keys`, `PDAs & Layouts` including `GlobalRootHistory`, `Memos & CompactWalletStore`, `BN254 Groth16 & Instructions` including `InitRootHistory` & dual-ring `Transact`, `Mode 1 & Mode 2 Disclosure`, `Relayer & Escrow CPI`). All 4 quickstarts must emit **100% byte-for-byte identical stdout** against `spec/test-vectors.json` (`diff -u` enforced in `.github/workflows/ci.yml` on Linux & macOS).
 - **Zero-Crank Architecture & Calibrated Tight CU Limits:** Use inline `GlobalRootHistory` (`audren_roots`), auto-`OpenPage` (`planAutoOpenPages` / `buildAutoOpenPageInstructions` / `build_auto_open_page_ixs`), and calibrated tight CU budgets (`45k` InitPool, `75k` InitLane / InitRootHistory, `40k` OpenPage, `75k` Deposit / `140k` T22 Hook, `165k` Full Exit w/ read-only `roots`, `255k` Withdraw / `295k` T22 Hook, `235k` Private 2in/3out, `285k` base `ExecViaEscrow` + router CPI).
@@ -17,7 +17,7 @@ Rules, toolchains, environment variables, and verification commands for maintain
 | Language | Toolchain Pin (Matched to CI) | How `audren` Is Resolved |
 |---|---|---|
 | **Rust** | Rust `1.97.1` (`rust-toolchain.toml`, `profile = "default"`) | `audren-client = { git = "https://github.com/audren-xyz/audren.git", branch = "main" }` pinned in `rust/Cargo.lock` |
-| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^1.3.11`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
+| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^1.5.0`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
 | **Swift** | Swift `5.10` on **macOS 13+** (`Darwin`) | Local `.package(path: ...)` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 | **Kotlin** | **JDK `21`** (Temurin) + **Gradle `9.7.1`** (no `./gradlew` wrapper) | `includeBuild` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 
@@ -73,3 +73,14 @@ diff -u /tmp/out-rust.txt /tmp/out-ts.txt
 diff -u /tmp/out-rust.txt /tmp/out-kotlin.txt
 diff -u /tmp/out-rust.txt /tmp/out-swift.txt   # macOS
 ```
+
+## 5. Mandatory GitHub CI/CD Verification Gate
+
+On every push to `audren-xyz/examples`, MUST check, wait for, and validate **100% green per-job conclusions** across both required GitHub Actions jobs (`Rust, TypeScript (WASM) & Kotlin Examples (+ Cross-SDK Parity)` and `Swift (iOS/macOS) Example (+ Rust Parity)`):
+
+```bash
+gh run list --repo audren-xyz/examples --limit 5
+gh run view <run-id> --repo audren-xyz/examples --json jobs --jq '.jobs[] | {name, status, conclusion}'
+```
+
+Never consider a release or SDK update complete until both jobs report `status: "completed"` and `conclusion: "success"` with zero skipped checks.
