@@ -1,5 +1,5 @@
 /**
- * Audren v1.5.0 Example — Private Kamino Lending & Yield Vaults via `ExecViaEscrow` (`Tag 6`).
+ * Audren v1 Example — Private Kamino Lending & Yield Vaults via `ExecViaEscrow` (`Tag 6`).
  *
  * Demonstrates building and verifying `ExecViaEscrow` (`Tag 6`) instructions through `@audren-xyz/sdk`
  * for two real Solana Mainnet single-call DeFi protocols (zero outer user signers — Audren's
@@ -430,7 +430,7 @@ const vaultWithdraw = await buildAndVerifyExecFlow({
   ephFillByte: 0x27,
 });
 
-console.log('Audren v1.5.0 Private Kamino Lending & Yield Vault ExecViaEscrow (Tag 6) verified:');
+console.log('Audren v1 Private Kamino Lending & Yield Vault ExecViaEscrow (Tag 6) verified:');
 console.log({
   audrenProgramId: AUDREN_PROGRAM_ID,
   rootsPda,

@@ -56,6 +56,12 @@ private struct RootHistoryVector: Decodable {
     let raw_hex: String
     let default_epoch_interval: UInt64
 }
+private struct BalanceProofVector: Decodable {
+    let min_threshold: UInt64
+    let verifier_domain: String
+    let challenge_hex: String
+    let header_b64url: String
+}
 private struct ConformanceVectors: Decodable {
     let alice: KeyVector
     let alice_sub1: KeyVector
@@ -69,6 +75,7 @@ private struct ConformanceVectors: Decodable {
     let groth16: Groth16Vector
     let pool_state: PoolStateVector
     let root_history: RootHistoryVector
+    let balance_proof: BalanceProofVector
 }
 
 private func hexToData(_ hex: String) -> Data {
@@ -464,9 +471,47 @@ let sdTampered = FfiSelectiveDisclosureProof(
 let sdTamperedOk = try verifySelectiveDisclosureProof(proof: sdTampered, onchainSubtreeLeaf: cmBe)
 precondition(!sdTamperedOk)
 
+let bpHeader = v.balance_proof.header_b64url
+let bpProofJson = try decodeBalanceProofHeaderFfi(header: bpHeader)
+let bpReencoded = try encodeBalanceProofHeaderFfi(proofJson: bpProofJson)
+precondition(bpReencoded == bpHeader)
+let bpExp = FfiBalanceProofExpectation(
+    programId: pid,
+    poolId: 0,
+    mint: wsolMint,
+    minThreshold: v.balance_proof.min_threshold,
+    verifierDomain: v.balance_proof.verifier_domain,
+    challenge: hexToData(v.balance_proof.challenge_hex),
+    nowUnix: 1_900_000_000,
+    requireExpiry: true,
+    maxSubProofs: 8
+)
+let rhRaw = hexToData(v.root_history.raw_hex)
+let bpSummary = try verifyThresholdBalanceProofOnChainFfi(
+    proofJson: bpProofJson,
+    expected: bpExp,
+    rootHistoryAccountData: rhRaw,
+    nullifierAccountExists: [false, false],
+    maxRootAgeSlots: 0
+)
+var spentRejected = false
+do {
+    _ = try verifyThresholdBalanceProofOnChainFfi(
+        proofJson: bpProofJson,
+        expected: bpExp,
+        rootHistoryAccountData: rhRaw,
+        nullifierAccountExists: [true, false],
+        maxRootAgeSlots: 0
+    )
+} catch {
+    spentRejected = true
+}
+precondition(spentRejected)
+
 print("[5/6 DISCLOSURE & COMPLIANCE]")
 print("  Mode 1 proof  : verified against on-chain leaf (tampered rejected)")
 print("  Mode 2 FVK    : read-only (spend_pk + nk + view_sk + view_pk, zero spend authority)")
+print("  Mode 3 proof  : live ZK >= \(bpSummary.provenThreshold) lamports verified (header \(bpHeader.count) B, spent rejected)")
 
 // 6. RELAYER & ESCROW CPI
 let escrowUsdcAta = try deriveAta(owner: escrow5Pda, tokenProgram: classicTokenProg, mint: usdcMint)

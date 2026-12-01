@@ -23,6 +23,10 @@ use audren_client::{
         AUDREN_PROGRAM_ID, CLASSIC_TOKEN_PROGRAM_ID, DEFAULT_ROOT_EPOCH_INTERVAL, NUM_LANES,
         PROTOCOL_VERSION, ROOT_RING_EPOCH, WSOL_MINT,
     },
+    balance_proof::{
+        decode_balance_proof_header, encode_balance_proof_header,
+        verify_threshold_balance_proof_on_chain, BalanceProofVerifyExpectation,
+    },
     instructions::{
         build_deposit, build_init_root_history, build_transact, compute_exec_ctx_hash,
         compute_transact_ctx_hash, AudrenAccountMeta,
@@ -451,9 +455,41 @@ fn main() {
     sd.amount += 1;
     assert!(!sd.verify_against_leaf(&cm_be));
 
+    let bp_header = v["balance_proof"]["header_b64url"].as_str().unwrap();
+    let bp_proof = decode_balance_proof_header(bp_header).expect("decode Mode 3 header");
+    assert_eq!(encode_balance_proof_header(&bp_proof).unwrap(), bp_header);
+    let bp_challenge = decode_hex_arr::<32>(v["balance_proof"]["challenge_hex"].as_str().unwrap());
+    let bp_min = v["balance_proof"]["min_threshold"].as_u64().unwrap();
+    let bp_domain = v["balance_proof"]["verifier_domain"].as_str().unwrap();
+    let mut bp_exp = BalanceProofVerifyExpectation::new(WSOL_MINT, bp_min, bp_domain, bp_challenge);
+    bp_exp.now_unix = Some(1_900_000_000);
+    bp_exp.require_expiry = true;
+    let rh_raw = decode_hex(v["root_history"]["raw_hex"].as_str().unwrap());
+    let bp_summary = verify_threshold_balance_proof_on_chain(
+        &bp_proof,
+        &bp_exp,
+        &rh_raw,
+        &[false, false],
+        Some(0),
+    )
+    .expect("live Mode 3 proof passes");
+    assert!(verify_threshold_balance_proof_on_chain(
+        &bp_proof,
+        &bp_exp,
+        &rh_raw,
+        &[true, false],
+        Some(0),
+    )
+    .is_err());
+
     println!("[5/6 DISCLOSURE & COMPLIANCE]");
     println!("  Mode 1 proof  : verified against on-chain leaf (tampered rejected)");
     println!("  Mode 2 FVK    : read-only (spend_pk + nk + view_sk + view_pk, zero spend authority)");
+    println!(
+        "  Mode 3 proof  : live ZK >= {} lamports verified (header {} B, spent rejected)",
+        bp_summary.proven_threshold,
+        bp_header.len()
+    );
 
     // 6. RELAYER & ESCROW CPI
     let escrow_usdc_ata = derive_ata(&escrow5_pda, &token_prog, &usdc_mint);

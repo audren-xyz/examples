@@ -35,6 +35,7 @@ import {
   computeSubtree256Root,
   computeSuperRoot4Ary,
   computeTransactCtxHash,
+  decodeBalanceProofHeader,
   decodeGlobalRootHistory,
   decodePoolState,
   deriveAssetId,
@@ -50,6 +51,7 @@ import {
   deriveSubaccountKeys,
   deriveUnwrapPdaSync,
   deriveVaultAuthPdaSync,
+  encodeBalanceProofHeader,
   encryptNoteMemo,
   exportFullViewingKey,
   frFromBeBytesStrict,
@@ -58,6 +60,7 @@ import {
   poseidon4,
   prepareDynamicSwapMemo,
   tryDecryptAndVerifyMemo,
+  verifyHoldings,
   verifySelectiveDisclosureProof,
 } from '@audren-xyz/sdk';
 import {
@@ -367,9 +370,39 @@ const sd = {
 assert.equal(verifySelectiveDisclosureProof(sd, cmBe), true);
 assert.equal(verifySelectiveDisclosureProof({ ...sd, amount: amount + 1n }, cmBe), false);
 
+const bpHeader = v.balance_proof.header_b64url;
+const bpProof = decodeBalanceProofHeader(bpHeader);
+assert.equal(encodeBalanceProofHeader(bpProof), bpHeader);
+const bpExp = {
+  programId: AUDREN_PROGRAM_ID,
+  poolId: 0,
+  mint: WSOL_MINT,
+  minThreshold: BigInt(v.balance_proof.min_threshold),
+  verifierDomain: v.balance_proof.verifier_domain,
+  challenge: v.balance_proof.challenge_hex,
+  nowUnix: 1_900_000_000,
+  requireExpiry: true,
+};
+const rhRaw = fromHex(v.root_history.raw_hex);
+const bpSummary = await verifyHoldings(bpHeader, bpExp, {
+  rootHistoryAccountData: rhRaw,
+  nullifierAccountExists: [false, false],
+  maxRootAgeSlots: 0n,
+});
+await assert.rejects(() =>
+  verifyHoldings(bpHeader, bpExp, {
+    rootHistoryAccountData: rhRaw,
+    nullifierAccountExists: [true, false],
+    maxRootAgeSlots: 0n,
+  }),
+);
+
 console.log('[5/6 DISCLOSURE & COMPLIANCE]');
 console.log('  Mode 1 proof  : verified against on-chain leaf (tampered rejected)');
 console.log('  Mode 2 FVK    : read-only (spend_pk + nk + view_sk + view_pk, zero spend authority)');
+console.log(
+  `  Mode 3 proof  : live ZK >= ${bpSummary.provenThreshold} lamports verified (header ${bpHeader.length} B, spent rejected)`,
+);
 
 // 6. RELAYER & ESCROW CPI
 const escrowUsdcAta = deriveAssociatedTokenAddressSync(

@@ -374,9 +374,47 @@ fun main() {
     check(verifySelectiveDisclosureProof(sd, cmBe))
     check(!verifySelectiveDisclosureProof(sd.copy(amount = amount + 1uL), cmBe))
 
+    val bpJson = v.getJSONObject("balance_proof")
+    val bpHeader = bpJson.getString("header_b64url")
+    val bpProofJson = decodeBalanceProofHeaderFfi(bpHeader)
+    check(encodeBalanceProofHeaderFfi(bpProofJson) == bpHeader)
+    val bpExp = FfiBalanceProofExpectation(
+        programId = pid,
+        poolId = 0u,
+        mint = WSOL_MINT,
+        minThreshold = bpJson.getLong("min_threshold").toULong(),
+        verifierDomain = bpJson.getString("verifier_domain"),
+        challenge = hexToBytes(bpJson.getString("challenge_hex")),
+        nowUnix = 1_900_000_000uL,
+        requireExpiry = true,
+        maxSubProofs = 8u
+    )
+    val rhRawBytes = hexToBytes(rootHistoryJson.getString("raw_hex"))
+    val bpSummary = verifyThresholdBalanceProofOnChainFfi(
+        bpProofJson,
+        bpExp,
+        rhRawBytes,
+        listOf(false, false),
+        0uL
+    )
+    var spentRejected = false
+    try {
+        verifyThresholdBalanceProofOnChainFfi(
+            bpProofJson,
+            bpExp,
+            rhRawBytes,
+            listOf(true, false),
+            0uL
+        )
+    } catch (_: AudrenFfiException) {
+        spentRejected = true
+    }
+    check(spentRejected)
+
     println("[5/6 DISCLOSURE & COMPLIANCE]")
     println("  Mode 1 proof  : verified against on-chain leaf (tampered rejected)")
     println("  Mode 2 FVK    : read-only (spend_pk + nk + view_sk + view_pk, zero spend authority)")
+    println("  Mode 3 proof  : live ZK >= ${bpSummary.provenThreshold} lamports verified (header ${bpHeader.length} B, spent rejected)")
 
     // 6. RELAYER & ESCROW CPI
     val escrowUsdcAta = deriveAta(escrow5Pda, CLASSIC_TOKEN_PROGRAM, USDC_MINT)
