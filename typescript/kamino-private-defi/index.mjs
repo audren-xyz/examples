@@ -9,7 +9,10 @@
  *      - Redeem: `cUSDC -> USDC` (`redeemReserveCollateral` + `refreshReserve` + `EXEC_FLAG_FEE_ON_OUTPUT`)
  *   2. Kamino Vaults (`KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd`) Prime USDC Vault:
  *      - Deposit: `USDC -> Prime USDC Shares` (`deposit`, remaining account `KLEND_USDC_RESERVE` writable)
- *      - Withdraw: `Prime USDC Shares -> USDC` (`withdrawFromAvailable` + `EXEC_FLAG_FEE_ON_OUTPUT`)
+ *      - Withdraw: `Prime USDC Shares -> USDC` (`withdrawFromAvailable` + `EXEC_FLAG_FEE_ON_OUTPUT`;
+ *        note `withdrawFromAvailable` applies when idle vault liquidity covers the withdrawal — when
+ *        reserves must be disinvested, use full `withdraw` (`[183, 18, 70, 156, 148, 109, 161, 34]`)
+ *        with `refreshReserve` pre-ix)
  *
  * Production notes:
  *   - Always generate a fresh 32-byte CSPRNG ephemeral secret per transaction (never reuse
@@ -136,7 +139,9 @@ const assetUsdc = frToBeBytes(deriveAssetId(base58Decode(USDC_MINT)));
 const assetCUsdc = frToBeBytes(deriveAssetId(base58Decode(KLEND_CUSDC_MINT)));
 const assetPrimeShares = frToBeBytes(deriveAssetId(base58Decode(KVAULT_PRIME_USDC_SHARES_MINT)));
 
-// Zero-signer pre-instruction required before KLend supply/redeem (base64 data matching relay.audren.xyz)
+// Zero-signer pre-instruction required before KLend supply/redeem (allowlisted by default on
+// `relay.audren.xyz`; standalone `audren-gateway/v1` operators ship `ALLOWED_PRE_IX_RULES_JSON="[]"`
+// and must explicitly allowlist `KLend` + `02da8aeb4fc91966`, or users may submit directly / via burner)
 const klendRefreshReservePreIx = {
   programId: KLEND_PROGRAM_ID,
   accounts: [
@@ -185,6 +190,7 @@ async function buildAndVerifyExecFlow({
     inputMint: inMint,
     outputMint: outMint,
     actionAccounts: routerAccounts,
+    extraWritablePubkeys,
   });
   assert.equal(prepared.accounts.filter((a) => a.isSigner).length, 0);
 
@@ -202,7 +208,7 @@ async function buildAndVerifyExecFlow({
     assetOut,
     minAmountOut,
     routerProg,
-    routerAccounts,
+    routerAccounts: prepared.accounts,
     payer: EXAMPLE_RELAYER,
     escrowInAta,
     escrowOutAta,
@@ -248,7 +254,7 @@ async function buildAndVerifyExecFlow({
     dynMemoMask: dyn.dynMask72,
     routerProg,
     routerIxData,
-    routerAccounts,
+    routerAccounts: prepared.accounts,
     extraWritablePubkeys,
     changeMemos: new Uint8Array(0),
   });

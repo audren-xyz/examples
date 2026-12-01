@@ -1,12 +1,13 @@
 /**
  * Audren v1.5.0 Example — Zero-Indexer Ordinary Solana RPC `CompactWalletStore` & `GlobalRootHistory` Scanner (`@audren-xyz/sdk`).
  *
- * Syncs `PoolState`, active `LaneTreeState` headers, `SubtreePage`, `MemoPage` (`10,240 B`, `96`
- * versioned `106 B` SoA memos/page), and `NullifierPage` PDAs in uniform batched `getMultipleAccounts`
- * calls using zero off-chain indexers (`privacyMode: 'strict'` default with Rendezvous HRW wallet-keyed
- * decoys; pass `AUDREN_PRIVACY_MODE=fast` for opt-in `[0..3,328]` SoA `dataSlice` pre-filtering on large
- * catch-ups over a trusted RPC), and reads live dual-ring `GlobalRootHistory` (`finalized`-first +
- * `confirmed`-fallback) for instant spendability on ~150ms Alpenglow confirmation with zero cranks.
+ * Syncs `PoolState`, active `LaneTreeState` headers, `SubtreePage`, `SubtreeRootPage`, `MemoPage`
+ * (`10,240 B`, `96` versioned `106 B` SoA memos/page), and `NullifierPage` PDAs in uniform batched
+ * `getMultipleAccounts` calls using zero off-chain indexers (`privacyMode: 'strict'` default with
+ * Rendezvous HRW wallet-keyed decoys; pass `AUDREN_PRIVACY_MODE=fast` for opt-in `[0..3,328]` SoA
+ * `dataSlice` pre-filtering on large catch-ups over a trusted RPC), and reads live dual-ring
+ * `GlobalRootHistory` (`finalized`-first + `confirmed`-fallback) for instant spendability upon
+ * confirmation (target ~150ms under Alpenglow) with zero cranks.
  *
  * Run (from `typescript/`):
  *   SOLANA_RPC_URL="https://your-solana-rpc" pnpm scan
@@ -142,7 +143,7 @@ try {
   console.log('\n=== Audren Gateway Info ===');
   console.log({
     gatewayUrl: gateway.baseUrl,
-    spec: info.spec ?? 'audren-gateway/v1',
+    spec: info.spec ?? info.service ?? null,
     protocolVersion: info.protocolVersion,
     cluster: info.cluster,
     rootsPda: info.rootsPda ?? rootsPda,
