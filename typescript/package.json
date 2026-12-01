@@ -4,12 +4,13 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@audren-xyz/sdk": "^1.5.1"
+    "@audren-xyz/sdk": "^1.5.3"
   },
   "scripts": {
     "quickstart": "node quickstart/index.mjs",
     "scan": "node dataslice-scanner/index.mjs",
     "swap-plan": "node jupiter-private-swap/index.mjs",
-    "kamino-defi": "node kamino-private-defi/index.mjs"
+    "kamino-defi": "node kamino-private-defi/index.mjs",
+    "holdings-proof": "node holdings-proof/index.mjs"
   }
 }

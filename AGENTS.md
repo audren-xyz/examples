@@ -17,7 +17,7 @@ Rules, toolchains, environment variables, and verification commands for maintain
 | Language | Toolchain Pin (Matched to CI) | How `audren` Is Resolved |
 |---|---|---|
 | **Rust** | Rust `1.97.1` (`rust-toolchain.toml`, `profile = "default"`) | `audren-client = { git = "https://github.com/audren-xyz/audren.git", branch = "main" }` pinned in `rust/Cargo.lock` |
-| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^1.5.1`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
+| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^1.5.3`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
 | **Swift** | Swift `5.10` on **macOS 13+** (`Darwin`) | Local `.package(path: ...)` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 | **Kotlin** | **JDK `21`** (Temurin) + **Gradle `9.7.1`** (no `./gradlew` wrapper) | `includeBuild` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 
@@ -52,12 +52,13 @@ export AUDREN_REPO_DIR="$(pwd)/audren"
 # 2. Rust clippy & all 3 Rust examples (run inside examples/ so rustup loads examples/rust-toolchain.toml)
 (cd examples && cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings)
 (cd examples && cargo run --release --quiet --manifest-path rust/Cargo.toml -p audren-example-quickstart) > /tmp/out-rust.txt
-(cd examples && cargo run --quiet --manifest-path rust/Cargo.toml -p audren-example-institutional-audit)
+(cd examples && cargo run --release --quiet --manifest-path rust/Cargo.toml -p audren-example-institutional-audit)
 (cd examples && cargo run --quiet --manifest-path rust/Cargo.toml -p audren-example-shielded-transfer)
 
-# 3. TypeScript examples (including WASM Groth16 prover) & scanner syntax check
+# 3. TypeScript examples (including WASM Groth16 prover & Mode 3 holdings proof) & scanner syntax check
 pnpm --dir examples/typescript install --frozen-lockfile
 pnpm --dir examples/typescript --silent quickstart > /tmp/out-ts.txt
+pnpm --dir examples/typescript holdings-proof
 pnpm --dir examples/typescript swap-plan
 pnpm --dir examples/typescript kamino-defi
 node --check examples/typescript/dataslice-scanner/index.mjs

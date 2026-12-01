@@ -47,7 +47,7 @@ jobs:
           set -euo pipefail
           cargo clippy --manifest-path examples/rust/Cargo.toml --all-targets -- -D warnings
           cargo run --release --quiet --manifest-path examples/rust/Cargo.toml -p audren-example-quickstart | tee /tmp/out-rust.txt
-          cargo run --quiet --manifest-path examples/rust/Cargo.toml -p audren-example-institutional-audit
+          cargo run --release --quiet --manifest-path examples/rust/Cargo.toml -p audren-example-institutional-audit
           cargo run --quiet --manifest-path examples/rust/Cargo.toml -p audren-example-shielded-transfer
       - uses: pnpm/action-setup@v6
         with:
@@ -62,6 +62,7 @@ jobs:
           set -euo pipefail
           pnpm --dir examples/typescript install --frozen-lockfile
           pnpm --dir examples/typescript --silent quickstart | tee /tmp/out-ts.txt
+          pnpm --dir examples/typescript holdings-proof
           pnpm --dir examples/typescript swap-plan
           pnpm --dir examples/typescript kamino-defi
           node --check examples/typescript/dataslice-scanner/index.mjs
