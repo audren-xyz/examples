@@ -1,4 +1,4 @@
-//! Audren v1.3.0 Offline Solana Transaction v1 (`0x81`) Zero-Crank Shielded Deposit Wire Builder (Rust SDK — `audren-client`).
+//! Audren v1.5.0 Offline Solana Transaction v1 (`0x81`) Zero-Crank Shielded Deposit Wire Builder (Rust SDK — `audren-client`).
 //!
 //! Compiles and signs a canonical Solana Transaction v1 (`0x81`, `4,096 B`, inline `TransactionConfig`)
 //! with calibrated tight Compute Unit limits (`CU_LIMIT_DEPOSIT + k * CU_LIMIT_OPEN_PAGE`),
@@ -132,7 +132,7 @@ fn main() {
     assert_eq!(
         ixs[0].data.len(),
         OPEN_PAGE_WIRE_LEN,
-        "OpenPage must use v1.3.0 23 B wire layout with max_payer_deficit"
+        "OpenPage must use v1.5.0 23 B wire layout with max_payer_deficit"
     );
     ixs.push(to_sol_ix(build_deposit(
         program_id,

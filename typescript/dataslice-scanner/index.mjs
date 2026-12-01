@@ -1,5 +1,5 @@
 /**
- * Audren v1.3.0 Example — Zero-Indexer Ordinary Solana RPC `CompactWalletStore` & `GlobalRootHistory` Scanner (`@audren-xyz/sdk`).
+ * Audren v1.5.0 Example — Zero-Indexer Ordinary Solana RPC `CompactWalletStore` & `GlobalRootHistory` Scanner (`@audren-xyz/sdk`).
  *
  * Syncs `PoolState`, active `LaneTreeState` headers, `SubtreePage`, `MemoPage` (`10,240 B`, `96`
  * versioned `106 B` SoA memos/page), and `NullifierPage` PDAs in uniform batched `getMultipleAccounts`
@@ -100,7 +100,7 @@ try {
   };
 }
 
-console.log('=== Audren v1.3.0 Pool #0 Ordinary-RPC Sync (Zero Indexer, Zero Cranks) ===');
+console.log('=== Audren v1.5.0 Pool #0 Ordinary-RPC Sync (Zero Indexer, Zero Cranks) ===');
 console.log({
   programId: AUDREN_PROGRAM_ID,
   protocolVersion: pool.version,

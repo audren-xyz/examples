@@ -240,45 +240,50 @@ const path5 = buildHistoricalWitness4Ary({
 
 // TEST VECTOR ONLY: deterministic prover seed reproduces spec/test-vectors.json; omit seed32 (CSPRNG) in production.
 const prover = await AudrenWasmProver.init();
-const proved = prover.proveJoinsplit(
-  {
-    superRoot,
-    txAssetId: wsolAsset,
-    publicAssetId: 0n,
-    publicAmountOut: 0n,
-    relayerFeeAmount: 0n,
-    ctxHash: ctxPriv,
-    omitNf1: true,
-    inputs: [
-      {
-        spendSk: alice.spendSk,
-        tweak,
-        assetId: wsolAsset,
-        amount,
-        blinding,
-        isDummy: false,
-        merklePath: path5,
-      },
-      dummyInputWitness(alice.spendSk, wsolAsset, 0x5555n),
-    ],
-    outputs: [
-      {
-        stealthOwner: deriveStealthOwner(bob.spendPk, 0x101n),
-        assetId: wsolAsset,
-        amount: 1_000_000n,
-        blinding: 0x201n,
-      },
-      {
-        stealthOwner: deriveStealthOwner(alice.spendPk, 0x102n),
-        assetId: wsolAsset,
-        amount: 500_000n,
-        blinding: 0x202n,
-      },
-      dummyOutputWitness(wsolAsset, 0x203n),
-    ],
-  },
-  new Uint8Array(32).fill(0x99),
-);
+let proved;
+try {
+  proved = prover.proveJoinsplit(
+    {
+      superRoot,
+      txAssetId: wsolAsset,
+      publicAssetId: 0n,
+      publicAmountOut: 0n,
+      relayerFeeAmount: 0n,
+      ctxHash: ctxPriv,
+      omitNf1: true,
+      inputs: [
+        {
+          spendSk: alice.spendSk,
+          tweak,
+          assetId: wsolAsset,
+          amount,
+          blinding,
+          isDummy: false,
+          merklePath: path5,
+        },
+        dummyInputWitness(alice.spendSk, wsolAsset, 0x5555n),
+      ],
+      outputs: [
+        {
+          stealthOwner: deriveStealthOwner(bob.spendPk, 0x101n),
+          assetId: wsolAsset,
+          amount: 1_000_000n,
+          blinding: 0x201n,
+        },
+        {
+          stealthOwner: deriveStealthOwner(alice.spendPk, 0x102n),
+          assetId: wsolAsset,
+          amount: 500_000n,
+          blinding: 0x202n,
+        },
+        dummyOutputWitness(wsolAsset, 0x203n),
+      ],
+    },
+    new Uint8Array(32).fill(0x99),
+  );
+} finally {
+  prover.dispose();
+}
 assert.equal(toHex(proved.proof192), v.groth16.proof_192_hex);
 
 const depIx = buildDepositInstruction({

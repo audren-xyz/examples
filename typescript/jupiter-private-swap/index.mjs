@@ -1,5 +1,5 @@
 /**
- * Audren v1.3.0 Example — Plug-and-Play Multi-Aggregator Private Swap Planning (`ExecViaEscrow`, Tag 6)
+ * Audren v1.5.0 Example — Plug-and-Play Multi-Aggregator Private Swap Planning (`ExecViaEscrow`, Tag 6)
  * using `@audren-xyz/sdk`'s `AudrenSwapRouter`.
  *
  * Abstracts Jupiter, DFlow, OKX (WebCrypto HMAC-SHA256), Titan, Bedrock, and custom adapters

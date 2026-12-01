@@ -311,7 +311,7 @@ source = "git+https://github.com/audren-xyz/audren.git?branch=main#e53fca4771ab6
 
 [[package]]
 name = "audren-example-institutional-audit"
-version = "1.3.0"
+version = "1.5.0"
 dependencies = [
  "audren-client",
  "rand 0.8.8",
@@ -319,7 +319,7 @@ dependencies = [
 
 [[package]]
 name = "audren-example-quickstart"
-version = "1.3.0"
+version = "1.5.0"
 dependencies = [
  "ark-bn254",
  "audren-client",
@@ -329,7 +329,7 @@ dependencies = [
 
 [[package]]
 name = "audren-example-shielded-transfer"
-version = "1.3.0"
+version = "1.5.0"
 dependencies = [
  "audren-client",
  "base64",
