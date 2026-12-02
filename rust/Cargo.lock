@@ -259,8 +259,8 @@ checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
 
 [[package]]
 name = "audren-circuits"
-version = "1.5.0"
-source = "git+https://github.com/audren-xyz/audren.git?branch=main#d5e76b2922d2dc9af28c1ef22b5ee181dce6deb6"
+version = "1.5.1"
+source = "git+https://github.com/audren-xyz/audren.git?branch=main#9dca9f58f66e40c2a31531d6d56ac3116a65a24c"
 dependencies = [
  "ark-bn254",
  "ark-ec",
@@ -283,8 +283,8 @@ dependencies = [
 
 [[package]]
 name = "audren-client"
-version = "1.5.0"
-source = "git+https://github.com/audren-xyz/audren.git?branch=main#d5e76b2922d2dc9af28c1ef22b5ee181dce6deb6"
+version = "1.5.1"
+source = "git+https://github.com/audren-xyz/audren.git?branch=main#9dca9f58f66e40c2a31531d6d56ac3116a65a24c"
 dependencies = [
  "ark-bn254",
  "ark-ec",
@@ -308,12 +308,12 @@ dependencies = [
 
 [[package]]
 name = "audren-core"
-version = "1.5.0"
-source = "git+https://github.com/audren-xyz/audren.git?branch=main#d5e76b2922d2dc9af28c1ef22b5ee181dce6deb6"
+version = "1.5.1"
+source = "git+https://github.com/audren-xyz/audren.git?branch=main#9dca9f58f66e40c2a31531d6d56ac3116a65a24c"
 
 [[package]]
 name = "audren-example-institutional-audit"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "audren-client",
  "rand 0.8.8",
@@ -321,7 +321,7 @@ dependencies = [
 
 [[package]]
 name = "audren-example-quickstart"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "ark-bn254",
  "audren-client",
@@ -331,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "audren-example-shielded-transfer"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "audren-client",
  "base64",
