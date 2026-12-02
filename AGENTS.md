@@ -17,7 +17,7 @@ Rules, toolchains, environment variables, and verification commands for maintain
 | Language | Toolchain Pin (Matched to CI) | How `audren` Is Resolved |
 |---|---|---|
 | **Rust** | Rust `1.97.1` (`rust-toolchain.toml`, `profile = "default"`) | `audren-client = { git = "https://github.com/audren-xyz/audren.git", branch = "main" }` pinned in `rust/Cargo.lock` |
-| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^1.5.14`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
+| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^1.5.15`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
 | **Swift** | Swift `5.10` on **macOS 13+** (`Darwin`) | Local `.package(path: ...)` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 | **Kotlin** | **JDK `21`** (Temurin) + **Gradle `9.7.1`** (no `./gradlew` wrapper) | `includeBuild` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 
@@ -42,7 +42,7 @@ Rules, toolchains, environment variables, and verification commands for maintain
 | `AUDREN_MIN_THRESHOLD` | `typescript/holdings-proof` | Optional minimum atomic balance units required in live verification (default: `1n` hidden-asset ownership) |
 | `AUDREN_VERIFIER_DOMAIN` | `typescript/holdings-proof` | Optional exact verifier domain expected in live verification |
 | `AUDREN_CHALLENGE_HEX` | `typescript/holdings-proof` | Optional 32-byte hex challenge expected in live verification |
-| `LIVE_QUOTE` / `SWAP_PROVIDER` | `typescript/jupiter-private-swap` | Set `LIVE_QUOTE=1` with any aggregator env creds (`JUPITER_API_KEY`, `DFLOW_API_KEY`, `OKX_*`, `TITAN_API_KEY`, or `BEDROCK_API_URL`) and optional `SWAP_PROVIDER` (`auto` \| `jupiter` \| `dflow` \| `okx` \| `titan` \| `bedrock`) to plan a live `AudrenSwapRouter` swap instead of the offline plan |
+| `LIVE_QUOTE` / `SWAP_PROVIDER` | `typescript/jupiter-private-swap` | Set `LIVE_QUOTE=1` with any aggregator env creds (`JUPITER_API_KEY`, `DFLOW_API_KEY`, `OKX_*`, `TITAN_API_KEY`, `BEDROCK_API_URL`, or `BLOXROUTE_API_URL`/`BLOXROUTE_AUTH_HEADER`) and optional `SWAP_PROVIDER` (`auto` \| `jupiter` \| `dflow` \| `okx` \| `titan` \| `bedrock` \| `bloxroute`) to plan a live `AudrenSwapRouter` swap instead of the offline plan |
 
 ## 4. Exact Local Verification & 4-Language Parity Commands
 

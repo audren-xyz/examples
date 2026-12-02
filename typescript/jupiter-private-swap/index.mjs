@@ -2,16 +2,17 @@
  * Audren v1 Example — Plug-and-Play Multi-Aggregator Private Swap Planning (`ExecViaEscrow`, Tag 6)
  * using `@audren-xyz/sdk`'s `AudrenSwapRouter`.
  *
- * Abstracts Jupiter, DFlow, OKX (WebCrypto HMAC-SHA256), Titan, Bedrock, and custom adapters
+ * Abstracts Jupiter, DFlow, OKX (WebCrypto HMAC-SHA256), Titan, Bedrock, bloXroute, and custom adapters
  * behind one uniform `planPrivateSwap()` call with `'auto'` parallel best-price racing,
  * quote-time `escrow` PDA binding, PDA-CPI excluded venue filtering, fail-closed
  * `AUDREN_AUDITED_SWAP_ROUTERS` verification, and Solana transaction-wide writability promotion.
  *
  * Run (from `typescript/`):
  *   pnpm swap-plan                                  # offline multi-aggregator escrow planning
+ *   BLOXROUTE_API_URL=https://api-dev.blox.ag SWAP_PROVIDER=bloxroute LIVE_QUOTE=1 pnpm swap-plan
  *   JUPITER_API_KEY=... LIVE_QUOTE=1 pnpm swap-plan # live Mainnet best-price race across configured keys
  *   # Also plug in any combination of DFLOW_API_KEY, OKX_API_KEY/OKX_SECRET_KEY/OKX_PASSPHRASE,
- *   # TITAN_API_KEY, or BEDROCK_API_URL — `AudrenSwapRouter.fromEnv(process.env)` races all of them!
+ *   # TITAN_API_KEY, BEDROCK_API_URL, or BLOXROUTE_AUTH_HEADER — `AudrenSwapRouter.fromEnv(process.env)` races all of them!
  */
 
 import assert from 'node:assert/strict';
@@ -50,7 +51,7 @@ const configuredProviders = router.listProviders().filter((p) => p.enabled).map(
 if (process.env.LIVE_QUOTE === '1') {
   if (configuredProviders.length === 0) {
     throw new Error(
-      'LIVE_QUOTE=1 requires at least one aggregator credential in env (JUPITER_API_KEY, DFLOW_API_KEY, OKX_API_KEY/OKX_SECRET_KEY/OKX_PASSPHRASE, TITAN_API_KEY, or BEDROCK_API_URL)',
+      'LIVE_QUOTE=1 requires at least one aggregator credential in env (JUPITER_API_KEY, DFLOW_API_KEY, OKX_API_KEY/OKX_SECRET_KEY/OKX_PASSPHRASE, TITAN_API_KEY, BEDROCK_API_URL, or BLOXROUTE_API_URL/BLOXROUTE_AUTH_HEADER)',
     );
   }
   const plan = await router.planPrivateSwap({
