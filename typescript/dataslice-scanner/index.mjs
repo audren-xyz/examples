@@ -16,7 +16,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   AUDREN_DEFAULT_DEVNET_RELAY_URL,
-  AUDREN_DEFAULT_RELAY_URL,
+  AUDREN_DEFAULT_GATEWAY_URL,
   AUDREN_PROGRAM_ID,
   AudrenGatewayClient,
   CompactWalletStore,
@@ -137,8 +137,10 @@ const cluster =
 
 try {
   const defaultGatewayUrl =
-    cluster === 'devnet' ? AUDREN_DEFAULT_DEVNET_RELAY_URL : AUDREN_DEFAULT_RELAY_URL;
-  const gateway = new AudrenGatewayClient(process.env.AUDREN_RELAY_URL ?? defaultGatewayUrl);
+    cluster === 'devnet' ? AUDREN_DEFAULT_DEVNET_RELAY_URL : AUDREN_DEFAULT_GATEWAY_URL;
+  const gateway = new AudrenGatewayClient(
+    process.env.AUDREN_GATEWAY_URL ?? process.env.AUDREN_RELAY_URL ?? defaultGatewayUrl,
+  );
   const info = await gateway.getInfo(cluster);
   console.log('\n=== Audren Gateway Info ===');
   console.log({

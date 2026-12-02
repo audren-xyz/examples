@@ -18,8 +18,9 @@
  *      portfolio in ONE batched Solana RPC call.
  *
  * Optional live RPC verification mode:
- *   SOLANA_RPC_URL="https://api.devnet.solana.com" \
+ *   SOLANA_RPC_URL="https://your-solana-rpc" \
  *   AUDREN_HOLDINGS_HEADER="<compact base64url header>" \
+ *   AUDREN_MINT="So11111111111111111111111111111111111111112" \
  *   AUDREN_VERIFIER_DOMAIN="audren.xyz" \
  *   AUDREN_CHALLENGE_HEX="<64-char hex>" \
  *   AUDREN_MIN_THRESHOLD="1000000" \

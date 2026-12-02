@@ -17,7 +17,7 @@ Rules, toolchains, environment variables, and verification commands for maintain
 | Language | Toolchain Pin (Matched to CI) | How `audren` Is Resolved |
 |---|---|---|
 | **Rust** | Rust `1.97.1` (`rust-toolchain.toml`, `profile = "default"`) | `audren-client = { git = "https://github.com/audren-xyz/audren.git", branch = "main" }` pinned in `rust/Cargo.lock` |
-| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^1.5.12`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
+| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^1.5.14`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
 | **Swift** | Swift `5.10` on **macOS 13+** (`Darwin`) | Local `.package(path: ...)` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 | **Kotlin** | **JDK `21`** (Temurin) + **Gradle `9.7.1`** (no `./gradlew` wrapper) | `includeBuild` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 
@@ -31,12 +31,17 @@ Rules, toolchains, environment variables, and verification commands for maintain
 |---|---|---|
 | `AUDREN_REPO_DIR` | All 4 `quickstart`s, Swift `Package.swift`, Kotlin `settings.gradle.kts` & `build.gradle.kts` | Path to sibling `audren` checkout (default: `../audren`) |
 | `AUDREN_FFI_LIB_DIR` | `audren/packages/swift/Package.swift`, `kotlin/quickstart/build.gradle.kts` | Directory containing `libaudren_ffi.{so,dylib}` (default: `$AUDREN_REPO_DIR/target/release`) |
-| `SOLANA_RPC_URL` / `AUDREN_RPC_URL` | `typescript/dataslice-scanner` | Ordinary Solana JSON-RPC URL for live `CompactWalletStore` scan |
+| `SOLANA_RPC_URL` / `AUDREN_RPC_URL` | `typescript/dataslice-scanner`, `typescript/holdings-proof` | Ordinary Solana JSON-RPC URL for live `CompactWalletStore` scan or live Mode 3 holdings proof verification |
 | `AUDREN_KEYPAIR_PATH` | `rust/shielded-transfer` | Optional local Solana fee-payer keypair JSON path |
 | `AUDREN_SEED_HEX` | `typescript/dataslice-scanner` | Optional 32-byte hex wallet seed override |
 | `AUDREN_PRIVACY_MODE` | `typescript/dataslice-scanner` | `strict` (default, full `10,240 B` `MemoPage` batches) or `fast` (opt-in `dataSlice` on `> 25` pages) |
 | `AUDREN_CLUSTER` | `typescript/dataslice-scanner` | `mainnet` or `devnet` |
-| `AUDREN_RELAY_URL` | `typescript/dataslice-scanner` | Privacy Gateway / Relayer URL override (default: `https://relay.audren.xyz` bundled multi-cluster relayer on Mainnet — set `https://gateway.audren.xyz` for the standalone Mainnet `audren-gateway/v1` reference — and `https://devnet-relay.audren.xyz` on Devnet) |
+| `AUDREN_GATEWAY_URL` / `AUDREN_RELAY_URL` | `typescript/dataslice-scanner` | Privacy Gateway / Relayer URL override (defaults to `AUDREN_DEFAULT_GATEWAY_URL` = `https://gateway.audren.xyz` on Mainnet and `https://devnet-relay.audren.xyz` on Devnet) |
+| `AUDREN_HOLDINGS_HEADER` | `typescript/holdings-proof` | Optional compact `X-Audren-Holdings-Proof` header to verify live against Solana RPC |
+| `AUDREN_MINT` | `typescript/holdings-proof` | Optional expected SPL / WSOL mint address for live verification (default: `WSOL_MINT`) |
+| `AUDREN_MIN_THRESHOLD` | `typescript/holdings-proof` | Optional minimum atomic balance units required in live verification (default: `1n` hidden-asset ownership) |
+| `AUDREN_VERIFIER_DOMAIN` | `typescript/holdings-proof` | Optional exact verifier domain expected in live verification |
+| `AUDREN_CHALLENGE_HEX` | `typescript/holdings-proof` | Optional 32-byte hex challenge expected in live verification |
 | `LIVE_QUOTE` / `SWAP_PROVIDER` | `typescript/jupiter-private-swap` | Set `LIVE_QUOTE=1` with any aggregator env creds (`JUPITER_API_KEY`, `DFLOW_API_KEY`, `OKX_*`, `TITAN_API_KEY`, or `BEDROCK_API_URL`) and optional `SWAP_PROVIDER` (`auto` \| `jupiter` \| `dflow` \| `okx` \| `titan` \| `bedrock`) to plan a live `AudrenSwapRouter` swap instead of the offline plan |
 
 ## 4. Exact Local Verification & 4-Language Parity Commands

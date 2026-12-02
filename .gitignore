@@ -10,6 +10,7 @@ swift/quickstart/.swiftpm/
 
 # Gradle / Kotlin
 kotlin/quickstart/.gradle/
+kotlin/quickstart/.kotlin/
 kotlin/quickstart/build/
 
 # OS & Secrets
