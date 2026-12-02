@@ -2,8 +2,9 @@
  * Audren v1 Example — Mode 3 Live Zero-Knowledge Proof of Holdings & Threshold Proofs
  * (`audren-balance-proof/v1`).
  *
- * Demonstrates BOTH core privacy-preserving holdings primitives with minimal ceremony using
- * 1-call `proveHoldings()` and `verifyHoldings()`:
+ * Demonstrates ALL THREE privacy-preserving holdings primitives with minimal ceremony using
+ * 1-call `proveHoldings()`, `provePortfolioHoldings()`, `verifyHoldings()`, and
+ * `verifyPortfolioHoldings()`:
  *   1. Hidden Asset Ownership (`minThreshold = 1n` default): prove "I currently hold shielded SOL"
  *      without revealing your balance (8 SOL note / 22 SOL total stays hidden).
  *   2. Multi-Note Threshold Holdings (`>= 20 SOL` across 4 fragmented notes = 8 + 7 + 4 + 3 = 22 SOL):
@@ -12,6 +13,9 @@
  *      using pure-JS `@noble/curves/bn254` (ZERO WASM on the verifier side!) plus live
  *      `GlobalRootHistory` + 0-byte `NullifierPDA` unspentness checks (including SystemProgram
  *      1-lamport dust-griefing defense and spent-note rejection).
+ *   3. Multi-Asset Portfolio Proof (`>= 20 SOL` + `>= 10,000 USDC` under ONE challenge):
+ *      proves live unspent solvency across multiple assets in one call and verifies the entire
+ *      portfolio in ONE batched Solana RPC call.
  *
  * Optional live RPC verification mode:
  *   SOLANA_RPC_URL="https://api.devnet.solana.com" \
@@ -71,8 +75,11 @@ import {
   generateBalanceProofChallenge,
   poseidon4,
   verifyHoldings,
+  verifyPortfolioHoldings,
 } from '@audren-xyz/sdk';
-import { AudrenWasmProver, proveHoldings } from '@audren-xyz/sdk/prover';
+import { AudrenWasmProver, proveHoldings, provePortfolioHoldings } from '@audren-xyz/sdk/prover';
+
+const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 
 function buildMockGlobalRootHistory(lane0LeavesFr, latestSlot = 500_000n) {
   let lane0Root = computeSubtree256Root(lane0LeavesFr, lane0LeavesFr.length);
@@ -156,21 +163,25 @@ async function main() {
   const wsolBytes = base58Decode(WSOL_MINT);
   const assetId = deriveAssetId(wsolBytes);
 
-  // Synced CompactWalletStore holding 4 fragmented unspent notes: 8 + 7 + 4 + 3 = 22 SOL total.
+  // Synced CompactWalletStore holding 4 fragmented SOL notes (8 + 7 + 4 + 3 = 22 SOL)
+  // plus 1 USDC note (12,500 USDC) in the same global Multi-Asset Shielded Pool.
+  const usdcBytes = base58Decode(USDC_MINT);
+  const usdcAssetId = deriveAssetId(usdcBytes);
   const store = new CompactWalletStore(0, 0n);
-  const amounts = [
-    8_000_000_000n,
-    7_000_000_000n,
-    4_000_000_000n,
-    3_000_000_000n,
+  const noteSpecs = [
+    { mintBytes: wsolBytes, assetId, amount: 8_000_000_000n },
+    { mintBytes: wsolBytes, assetId, amount: 7_000_000_000n },
+    { mintBytes: wsolBytes, assetId, amount: 4_000_000_000n },
+    { mintBytes: wsolBytes, assetId, amount: 3_000_000_000n },
+    { mintBytes: usdcBytes, assetId: usdcAssetId, amount: 12_500_000_000n },
   ];
   const leavesFr = [];
-  for (let idx = 0; idx < amounts.length; idx++) {
-    const amount = amounts[idx];
+  for (let idx = 0; idx < noteSpecs.length; idx++) {
+    const { mintBytes, assetId: noteAssetId, amount } = noteSpecs[idx];
     const tweakFr = BigInt(100 + idx);
     const blindingFr = BigInt(900 + idx);
     const stealthOwnerFr = deriveStealthOwner(keys.spendPk, tweakFr);
-    const cmFr = computeNoteCommitment(stealthOwnerFr, assetId, amount, blindingFr);
+    const cmFr = computeNoteCommitment(stealthOwnerFr, noteAssetId, amount, blindingFr);
     const nfFr = computeRealNullifier(keys.nk, cmFr, BigInt(idx));
     const cmBe = frToBeBytes(cmFr);
     leavesFr.push(cmFr);
@@ -180,7 +191,7 @@ async function main() {
       laneId: 0,
       leafIndex: BigInt(idx),
       globalLeafIndex: BigInt(idx),
-      mint: wsolBytes,
+      mint: mintBytes,
       amount,
       tweak: frToBeBytes(tweakFr),
       blinding: frToBeBytes(blindingFr),
@@ -194,7 +205,7 @@ async function main() {
       frozenIntraPositions: null,
     });
   }
-  store.lanes[0].nextMemoLeaf = BigInt(amounts.length);
+  store.lanes[0].nextMemoLeaf = BigInt(noteSpecs.length);
 
   const rootHistoryBytes = buildMockGlobalRootHistory(leavesFr, 500_000n);
   const rootHistory = decodeGlobalRootHistory(rootHistoryBytes);
@@ -237,7 +248,7 @@ async function main() {
       },
     );
     console.log(
-      `[1/2 HIDDEN ASSET] Verified live unspent WSOL ownership (>= ${verifiedA.provenThreshold} lamport; 22 SOL total hidden, dust griefing defeated, ${verifiedA.uniqueNullifiers.length} padded nullifiers)`,
+      `[1/3 HIDDEN ASSET] Verified live unspent WSOL ownership (>= ${verifiedA.provenThreshold} lamport; 22 SOL total hidden, dust griefing defeated, ${verifiedA.uniqueNullifiers.length} padded nullifiers)`,
     );
 
     // -------------------------------------------------------------------------
@@ -273,7 +284,53 @@ async function main() {
       },
     );
     console.log(
-      `[2/2 THRESHOLD]    Verified live unspent >= ${Number(verifiedB.provenThreshold) / 1e9} SOL across ${verifiedB.subProofCount} sub-proofs (${verifiedB.uniqueNullifiers.length} nullifiers; 22 SOL exact total hidden; ${BALANCE_PROOF_HTTP_HEADER} = ${headerB.length} B)`,
+      `[2/3 THRESHOLD]    Verified live unspent >= ${Number(verifiedB.provenThreshold) / 1e9} SOL across ${verifiedB.subProofCount} sub-proofs (${verifiedB.uniqueNullifiers.length} nullifiers; 22 SOL exact total hidden; ${BALANCE_PROOF_HTTP_HEADER} = ${headerB.length} B)`,
+    );
+
+    // -------------------------------------------------------------------------
+    // Case C: Multi-Asset Portfolio Proof (>= 20 SOL + >= 10,000 USDC in 1 RPC batch)
+    // -------------------------------------------------------------------------
+    const challengeC = generateBalanceProofChallenge();
+    const portfolioClaims = [
+      { mint: WSOL_MINT, minThreshold: 20_000_000_000n },
+      { mint: USDC_MINT, minThreshold: 10_000_000_000n },
+    ];
+    const portfolio = await provePortfolioHoldings(prover, {
+      keys,
+      store,
+      rootHistory,
+      verifierDomain,
+      challenge: challengeC,
+      ttlSec: 900,
+      claims: portfolioClaims,
+    });
+    let portfolioRpcBatches = 0;
+    const verifiedC = await verifyPortfolioHoldings(
+      portfolio.headers,
+      {
+        verifierDomain,
+        challenge: challengeC,
+        requireExpiry: true,
+        claims: portfolioClaims,
+      },
+      {
+        fetchMultipleAccountsWithOwner: async (addrs) => {
+          portfolioRpcBatches += 1;
+          return [
+            { owner: AUDREN_PROGRAM_ID, data: rootHistoryBytes },
+            ...addrs.slice(1).map(() => null),
+          ];
+        },
+      },
+    );
+    assert.equal(portfolioRpcBatches, 1, 'Portfolio verification must use 1 batched RPC call');
+    assert.equal(verifiedC.claims.length, 2);
+    const totalPortfolioNullifiers = verifiedC.claims.reduce(
+      (sum, claim) => sum + claim.uniqueNullifiers.length,
+      0,
+    );
+    console.log(
+      `[3/3 PORTFOLIO]    Verified ${verifiedC.claims.length} assets (>= 20 SOL + >= 10,000 USDC; exact 22 SOL & 12,500 USDC hidden) in ${portfolioRpcBatches} batched RPC call (${totalPortfolioNullifiers} disjoint nullifiers)`,
     );
 
     // Real Solana 0-byte program-owned spent NullifierPDA immediately fails with NOTE_SPENT

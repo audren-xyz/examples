@@ -62,6 +62,7 @@ jobs:
           set -euo pipefail
           pnpm --dir examples/typescript install --frozen-lockfile
           pnpm --dir examples/typescript --silent quickstart | tee /tmp/out-ts.txt
+          pnpm --dir examples/typescript merchant-invoicing
           pnpm --dir examples/typescript holdings-proof
           pnpm --dir examples/typescript swap-plan
           pnpm --dir examples/typescript kamino-defi
