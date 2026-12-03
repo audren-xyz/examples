@@ -244,7 +244,7 @@ let ctxWsol = try computeTransactCtxHashFfi(params: FfiTransactCtxHashParams(
 ))
 precondition(dataToHex(ctxWsol) == v.ctx_hashes.transact_wsol_unwrap_ctx_hash_hex)
 
-let dynM = try prepareDynamicSwapMemo(
+let dynM = try prepareDynamicNoteMemo(
     recipientViewPk: hexToData(v.bob.view_pk_hex),
     ephSecret: hexToData(v.memo.dyn_eph_secret_hex)
 )

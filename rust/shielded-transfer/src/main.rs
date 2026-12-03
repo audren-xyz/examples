@@ -22,7 +22,7 @@ use audren_client::{
     instructions::{
         build_auto_open_page_ixs, build_deposit, compute_page_rollovers, AudrenInstruction,
     },
-    keys::{encrypt_note_memo, AudrenKeys},
+    keys::{encrypt_self_note_memo, AudrenKeys},
     pda::{derive_ata, derive_lane_pda, derive_pool_pda, derive_roots_pda, derive_vault_auth_pda},
 };
 use base64::Engine as _;
@@ -123,7 +123,8 @@ fn main() {
 
     let amount = 1_000_000u64;
     let (tweak, blinding, memo_106) =
-        encrypt_note_memo(&alice.view_pk, eph, amount, &WSOL_MINT).expect("valid recipient view_pk");
+        encrypt_self_note_memo(&alice.full_viewing_key().nk, eph, amount, &WSOL_MINT)
+            .expect("valid self memo key");
     let stealth = derive_stealth_owner(alice.spend_pk, tweak);
 
     let mut ixs: Vec<Instruction> = auto_open_ixs.into_iter().map(to_sol_ix).collect();

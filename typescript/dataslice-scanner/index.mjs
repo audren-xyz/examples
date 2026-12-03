@@ -101,7 +101,7 @@ try {
   };
 }
 
-console.log('=== Audren v1.5.1 Pool #0 Ordinary-RPC Sync (Zero Indexer, Zero Cranks) ===');
+console.log('=== Audren v1.6.0 Pool #0 Ordinary-RPC Sync (Zero Indexer, Zero Cranks) ===');
 console.log({
   programId: AUDREN_PROGRAM_ID,
   protocolVersion: pool.version,

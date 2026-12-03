@@ -34,6 +34,7 @@ import {
   deriveSubaccountKeys,
   encodePaymentId,
   encryptNoteMemo,
+  exportFullViewingKey,
   exportSelectiveDisclosureProof,
   exportSubaccountFullViewingKey,
   formatPaymentId,
@@ -102,11 +103,8 @@ function main() {
 
   // 4. Watch-only backend scans with ONLY Mode 2 FVK and reconciles by payment_id
   const strangerKeys = deriveKeysFromSeed(strangerSeed);
-  const strangerView = tryDecryptAndVerifyMemo(
-    { spendPk: strangerKeys.spendPkBytes, viewSk: strangerKeys.viewSk },
-    memo,
-    cmBe,
-  );
+  const strangerFvk = exportFullViewingKey(strangerKeys);
+  const strangerView = tryDecryptAndVerifyMemo(strangerFvk, memo, cmBe);
   assert.equal(strangerView, null, 'Stranger must not decrypt the encrypted memo');
 
   const decrypted = tryDecryptAndVerifyMemo(merchantFvk, memo, cmBe);

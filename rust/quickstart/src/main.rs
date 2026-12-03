@@ -32,7 +32,7 @@ use audren_client::{
         compute_transact_ctx_hash, AudrenAccountMeta,
     },
     keys::{
-        encrypt_note_memo_with_payment_id, prepare_dynamic_swap_memo,
+        encrypt_note_memo_with_payment_id, prepare_dynamic_note_memo,
         try_decrypt_and_verify_memo_entry, AudrenAddress, AudrenKeys, SelectiveDisclosureProof,
     },
     pda::{
@@ -247,7 +247,7 @@ fn main() {
     let usdc_asset = derive_asset_id(&usdc_mint.to_bytes());
     let dyn_eph = decode_hex_arr::<32>(v["memo"]["dyn_eph_secret_hex"].as_str().unwrap());
     let (_, _, dyn_head, dyn_mask) =
-        prepare_dynamic_swap_memo(&bob.view_pk, dyn_eph).expect("valid bob view_pk");
+        prepare_dynamic_note_memo(&bob.view_pk, dyn_eph).expect("valid bob view_pk");
     let ctx_exec = compute_exec_ctx_hash(
         &program_id,
         pool_id,

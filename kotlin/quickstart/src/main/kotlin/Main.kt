@@ -156,7 +156,7 @@ fun main() {
     )
     check(bytesToHex(ctxWsol) == ctxHashes.getString("transact_wsol_unwrap_ctx_hash_hex"))
 
-    val dynM = prepareDynamicSwapMemo(
+    val dynM = prepareDynamicNoteMemo(
         hexToBytes(v.getJSONObject("bob").getString("view_pk_hex")),
         hexToBytes(memoJson.getString("dyn_eph_secret_hex"))
     )

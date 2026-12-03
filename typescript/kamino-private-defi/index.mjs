@@ -16,7 +16,7 @@
  *
  * Production notes:
  *   - Always generate a fresh 32-byte CSPRNG ephemeral secret per transaction (never reuse
- *     `prepareDynamicSwapMemo` keystreams across transactions).
+ *     `prepareDynamicSelfNoteMemo` keystreams across transactions).
  *   - Set `minAmountOut` to a real quoted slippage floor. When `feeOnOutput: true`, Audren checks
  *     net user output (`gross_out - relayerFeeAmount >= minAmountOut`), and the Groth16 circuit
  *     takes `relayerFeeAmount: 0n` (the fee is paid from output Token B rather than input Token A).
@@ -46,7 +46,7 @@ import {
   deriveStealthOwner,
   deriveVaultAuthPdaSync,
   frToBeBytes,
-  prepareDynamicSwapMemo,
+  prepareDynamicSelfNoteMemo,
   prepareEscrowAccounts,
   recommendedExecViaEscrowCuLimit,
 } from '@audren-xyz/sdk';
@@ -119,7 +119,7 @@ const relayerUsdcFeeAta = ata(EXAMPLE_RELAYER, USDC_MINT);
 const demoSeed = new Uint8Array(32).fill(0x42);
 const keys = deriveKeysFromSeed(demoSeed);
 const makeDyn = (fillByte) => {
-  const dyn = prepareDynamicSwapMemo(keys.viewPk, new Uint8Array(32).fill(fillByte));
+  const dyn = prepareDynamicSelfNoteMemo(keys.nkBytes, new Uint8Array(32).fill(fillByte));
   return {
     dyn,
     outStealthOwner: frToBeBytes(deriveStealthOwner(keys.spendPk, dyn.tweak)),

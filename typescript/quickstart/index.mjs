@@ -58,7 +58,7 @@ import {
   frToBeBytes,
   parseAudrenAddress,
   poseidon4,
-  prepareDynamicSwapMemo,
+  prepareDynamicNoteMemo,
   tryDecryptAndVerifyMemo,
   verifyHoldings,
   verifySelectiveDisclosureProof,
@@ -193,7 +193,7 @@ const ctxWsol = computeTransactCtxHash({
 assert.equal(toHex(frToBeBytes(ctxWsol)), v.ctx_hashes.transact_wsol_unwrap_ctx_hash_hex);
 
 const usdcAsset = deriveAssetId(base58Decode(USDC_MINT));
-const dynM = prepareDynamicSwapMemo(bob.viewPk, fromHex(v.memo.dyn_eph_secret_hex));
+const dynM = prepareDynamicNoteMemo(bob.viewPk, fromHex(v.memo.dyn_eph_secret_hex));
 const ctxExec = computeExecCtxHash({
   poolId,
   vkId: VK_ID_DEFAULT,
