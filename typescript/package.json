@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@audren-xyz/sdk": "^1.6.3"
+    "@audren-xyz/sdk": "^1.6.4"
   },
   "scripts": {
     "quickstart": "node quickstart/index.mjs",

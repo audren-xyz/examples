@@ -36,7 +36,7 @@ Rules, toolchains, environment variables, and verification commands for maintain
 | `AUDREN_SEED_HEX` | `typescript/dataslice-scanner` | Optional 32-byte hex wallet seed override |
 | `AUDREN_PRIVACY_MODE` | `typescript/dataslice-scanner` | `strict` (default, full `10,240 B` `MemoPage` batches) or `fast` (opt-in `dataSlice` on `> 25` pages) |
 | `AUDREN_CLUSTER` | `typescript/dataslice-scanner` | `mainnet` or `devnet` |
-| `AUDREN_GATEWAY_URL` / `AUDREN_RELAY_URL` | `typescript/dataslice-scanner` | Privacy Gateway / Relayer URL override (defaults to `AUDREN_DEFAULT_GATEWAY_URL` = `https://gateway.audren.xyz` on Mainnet and `https://devnet-relay.audren.xyz` on Devnet) |
+| `AUDREN_GATEWAY_URL` / `AUDREN_RELAY_URL` | `typescript/dataslice-scanner` | Privacy Gateway URL override (defaults to `AUDREN_DEFAULT_GATEWAY_URL` = `https://gateway.audren.xyz` on Mainnet and `AUDREN_DEFAULT_DEVNET_GATEWAY_URL` = `https://devnet-gateway.audren.xyz` on Devnet) |
 | `AUDREN_HOLDINGS_HEADER` | `typescript/holdings-proof` | Optional compact `X-Audren-Holdings-Proof` header to verify live against Solana RPC |
 | `AUDREN_MINT` | `typescript/holdings-proof` | Optional expected SPL / WSOL mint address for live verification (default: `WSOL_MINT`) |
 | `AUDREN_MIN_THRESHOLD` | `typescript/holdings-proof` | Optional minimum atomic balance units required in live verification (default: `1n` hidden-asset ownership) |

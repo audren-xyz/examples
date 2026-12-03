@@ -15,7 +15,7 @@
 
 import { randomBytes } from 'node:crypto';
 import {
-  AUDREN_DEFAULT_DEVNET_RELAY_URL,
+  AUDREN_DEFAULT_DEVNET_GATEWAY_URL,
   AUDREN_DEFAULT_GATEWAY_URL,
   AUDREN_PROGRAM_ID,
   AudrenGatewayClient,
@@ -137,7 +137,7 @@ const cluster =
 
 try {
   const defaultGatewayUrl =
-    cluster === 'devnet' ? AUDREN_DEFAULT_DEVNET_RELAY_URL : AUDREN_DEFAULT_GATEWAY_URL;
+    cluster === 'devnet' ? AUDREN_DEFAULT_DEVNET_GATEWAY_URL : AUDREN_DEFAULT_GATEWAY_URL;
   const gateway = new AudrenGatewayClient(
     process.env.AUDREN_GATEWAY_URL ?? process.env.AUDREN_RELAY_URL ?? defaultGatewayUrl,
   );
