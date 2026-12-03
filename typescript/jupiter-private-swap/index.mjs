@@ -9,6 +9,7 @@
  *
  * Run (from `typescript/`):
  *   pnpm swap-plan                                  # offline multi-aggregator escrow planning
+ *   # Keyless bloXroute public testing endpoint (migrate to https://api.blox.ag + BLOXROUTE_AUTH_HEADER once whitelisted):
  *   BLOXROUTE_API_URL=https://api-dev.blox.ag SWAP_PROVIDER=bloxroute LIVE_QUOTE=1 pnpm swap-plan
  *   JUPITER_API_KEY=... LIVE_QUOTE=1 pnpm swap-plan # live Mainnet best-price race across configured keys
  *   # Also plug in any combination of DFLOW_API_KEY, OKX_API_KEY/OKX_SECRET_KEY/OKX_PASSPHRASE,
