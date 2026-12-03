@@ -24,10 +24,12 @@ import {
   CLASSIC_TOKEN_PROGRAM_ID,
   JUPITER_CPI_EXCLUDED_DEXES,
   WSOL_MINT,
+  base58Decode,
+  base58Encode,
   deriveAssociatedTokenAddressSync,
   deriveEscrowPdaSync,
   deriveRootsPdaSync,
-  prepareEscrowAccounts,
+  prepareExecViaEscrowAction,
   recommendedExecViaEscrowCuLimit,
 } from '@audren-xyz/sdk';
 
@@ -65,7 +67,7 @@ if (process.env.LIVE_QUOTE === '1') {
     slippageBps: 50,
     maxAccounts: 28,
   });
-  const outerSigners = plan.prepared.accounts.filter((a) => a.isSigner).length;
+  const outerSigners = plan.prepared.routerAccounts.filter((a) => a.isSigner).length;
   assert.equal(outerSigners, 0);
   console.log('Live multi-aggregator ExecViaEscrow plan verified via AudrenSwapRouter:', {
     configuredProviders,
@@ -75,28 +77,33 @@ if (process.env.LIVE_QUOTE === '1') {
     routerProgramId: plan.instructions.swapInstruction.programId,
     rootsPda,
     escrowPda: plan.prepared.escrowPda,
-    outerRouterAccountCount: plan.prepared.accounts.length,
+    outerRouterAccountCount: plan.prepared.routerAccounts.length,
     outerSigners,
     computeUnitLimit: plan.instructions.computeUnitLimit,
     excludedDexesCount: JUPITER_CPI_EXCLUDED_DEXES.length,
   });
 } else {
+  const sampleAmmUsdcVault = base58Encode(new Uint8Array(32).fill(0xaa));
+  const sampleAmmWsolVault = base58Encode(new Uint8Array(32).fill(0xbb));
+  assert.equal(base58Decode(sampleAmmUsdcVault).byteLength, 32);
+  assert.equal(base58Decode(sampleAmmWsolVault).byteLength, 32);
   const sampleRouterAccounts = [
     { pubkey: CLASSIC_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
     { pubkey: escrowUsdcAta, isSigner: false, isWritable: true },
-    { pubkey: 'AMMVaultUsdc1111111111111111111111111111111', isSigner: false, isWritable: true },
+    { pubkey: sampleAmmUsdcVault, isSigner: false, isWritable: true },
     { pubkey: escrowShard0, isSigner: true, isWritable: false },
     { pubkey: escrowWsolAta, isSigner: false, isWritable: true },
-    { pubkey: 'AMMVaultWsol1111111111111111111111111111111', isSigner: false, isWritable: true },
+    { pubkey: sampleAmmWsolVault, isSigner: false, isWritable: true },
   ];
-  const prepared = await prepareEscrowAccounts({
+  const prepared = prepareExecViaEscrowAction({
     poolId: 0,
     shardId: 0,
+    targetProgram: AUDREN_AUDITED_SWAP_ROUTERS[0],
     inputMint: USDC_MINT,
     outputMint: WSOL_MINT,
     actionAccounts: sampleRouterAccounts,
   });
-  const outerSigners = prepared.accounts.filter((a) => a.isSigner).length;
+  const outerSigners = prepared.routerAccounts.filter((a) => a.isSigner).length;
   assert.equal(outerSigners, 0);
   console.log('Offline ExecViaEscrow (Tag 6) multi-aggregator account mapping via @audren-xyz/sdk:');
   console.log({
@@ -105,12 +112,12 @@ if (process.env.LIVE_QUOTE === '1') {
     auditedRouters: AUDREN_AUDITED_SWAP_ROUTERS,
     rootsPda,
     escrowPda: prepared.escrowPda,
+    vaultAuth: prepared.vaultAuth,
+    vaultInAta: prepared.vaultInAta,
+    vaultOutAta: prepared.vaultOutAta,
     escrowInAta: prepared.escrowInAta,
     escrowOutAta: prepared.escrowOutAta,
-    escrowIdx: prepared.escrowIdx,
-    escrowInIdx: prepared.escrowInIdx,
-    escrowOutIdx: prepared.escrowOutIdx,
-    outerRouterAccountCount: prepared.accounts.length,
+    outerRouterAccountCount: prepared.routerAccounts.length,
     outerSigners,
     recommendedCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 600_000 }),
     excludedDexesCount: JUPITER_CPI_EXCLUDED_DEXES.length,

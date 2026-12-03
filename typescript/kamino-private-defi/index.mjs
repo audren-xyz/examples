@@ -47,7 +47,7 @@ import {
   deriveVaultAuthPdaSync,
   frToBeBytes,
   prepareDynamicSelfNoteMemo,
-  prepareEscrowAccounts,
+  prepareExecViaEscrowAction,
   recommendedExecViaEscrowCuLimit,
 } from '@audren-xyz/sdk';
 
@@ -165,7 +165,7 @@ const klendPreWritable = klendRefreshReservePreIx.accounts
   .filter((a) => a.isWritable)
   .map((a) => a.pubkey);
 
-async function buildAndVerifyExecFlow({
+function buildAndVerifyExecFlow({
   outLaneId,
   inMint,
   outMint,
@@ -185,15 +185,22 @@ async function buildAndVerifyExecFlow({
   extraWritablePubkeys = [],
   ephFillByte,
 }) {
-  const prepared = await prepareEscrowAccounts({
+  const prepared = prepareExecViaEscrowAction({
     poolId: POOL_ID,
     shardId: SHARD_ID,
+    targetProgram: routerProg,
     inputMint: inMint,
     outputMint: outMint,
     actionAccounts: routerAccounts,
+    payer: EXAMPLE_RELAYER,
+    relayerFeeRecipient: relayerUsdcFeeAta,
     extraWritablePubkeys,
   });
-  assert.equal(prepared.accounts.filter((a) => a.isSigner).length, 0);
+  assert.equal(prepared.routerAccounts.filter((a) => a.isSigner).length, 0);
+  assert.equal(prepared.vaultInAta, vaultInAta);
+  assert.equal(prepared.vaultOutAta, vaultOutAta);
+  assert.equal(prepared.escrowInAta, escrowInAta);
+  assert.equal(prepared.escrowOutAta, escrowOutAta);
 
   const { dyn, outStealthOwner, outBlinding } = makeDyn(ephFillByte);
   const ctxHash = computeExecCtxHash({
@@ -209,7 +216,7 @@ async function buildAndVerifyExecFlow({
     assetOut,
     minAmountOut,
     routerProg,
-    routerAccounts: prepared.accounts,
+    routerAccounts: prepared.routerAccounts,
     payer: EXAMPLE_RELAYER,
     escrowInAta,
     escrowOutAta,
@@ -255,7 +262,7 @@ async function buildAndVerifyExecFlow({
     dynMemoMask: dyn.dynMask72,
     routerProg,
     routerIxData,
-    routerAccounts: prepared.accounts,
+    routerAccounts: prepared.routerAccounts,
     extraWritablePubkeys,
     changeMemos: new Uint8Array(0),
   });
@@ -280,7 +287,7 @@ const applySlippage = (expectedOut, slippageBps = 100n) =>
 // 1a. Kamino Lending Supply (USDC -> cUSDC, input-leg USDC relayer fee)
 const klendSupplyAmount = 2_500_000n;
 const expectedKlendCUsdcOut = 2_320_000n; // quoted from Kamino reserve exchange rate
-const klendSupply = await buildAndVerifyExecFlow({
+const klendSupply = buildAndVerifyExecFlow({
   outLaneId: 0,
   inMint: USDC_MINT,
   outMint: KLEND_CUSDC_MINT,
@@ -317,7 +324,7 @@ const klendSupply = await buildAndVerifyExecFlow({
 // 1b. Kamino Lending Redeem (cUSDC -> USDC, EXEC_FLAG_FEE_ON_OUTPUT paying relayer in USDC)
 const klendRedeemCollateral = 2_000_000n;
 const expectedKlendUsdcOut = 2_150_000n; // quoted from Kamino reserve exchange rate
-const klendRedeem = await buildAndVerifyExecFlow({
+const klendRedeem = buildAndVerifyExecFlow({
   outLaneId: 1,
   inMint: KLEND_CUSDC_MINT,
   outMint: USDC_MINT,
@@ -354,7 +361,7 @@ const klendRedeem = await buildAndVerifyExecFlow({
 // 2a. Kamino Prime USDC Yield Vault Deposit (USDC -> Prime USDC shares)
 const vaultDepositAmount = 2_500_000n;
 const expectedVaultSharesOut = 2_380_000n; // quoted from Kamino Vault share price
-const vaultDeposit = await buildAndVerifyExecFlow({
+const vaultDeposit = buildAndVerifyExecFlow({
   outLaneId: 2,
   inMint: USDC_MINT,
   outMint: KVAULT_PRIME_USDC_SHARES_MINT,
@@ -394,7 +401,7 @@ const vaultDeposit = await buildAndVerifyExecFlow({
 // 2b. Kamino Prime USDC Yield Vault Withdraw (Prime shares -> USDC, EXEC_FLAG_FEE_ON_OUTPUT)
 const vaultWithdrawShares = 2_300_000n;
 const expectedVaultUsdcOut = 2_410_000n; // quoted from Kamino Vault share price
-const vaultWithdraw = await buildAndVerifyExecFlow({
+const vaultWithdraw = buildAndVerifyExecFlow({
   outLaneId: 3,
   inMint: KVAULT_PRIME_USDC_SHARES_MINT,
   outMint: USDC_MINT,
@@ -440,10 +447,10 @@ console.log({
     programId: KLEND_PROGRAM_ID,
     preIx: 'refreshReserve (0 signers, base64)',
     supplyIxBytes: klendSupply.ix.data.byteLength,
-    supplyAccounts: klendSupply.prepared.accounts.length,
+    supplyAccounts: klendSupply.prepared.routerAccounts.length,
     supplyCtxHashHex: Buffer.from(frToBeBytes(klendSupply.ctxHash)).toString('hex'),
     redeemIxBytes: klendRedeem.ix.data.byteLength,
-    redeemAccounts: klendRedeem.prepared.accounts.length,
+    redeemAccounts: klendRedeem.prepared.routerAccounts.length,
     redeemFeeOnOutputFlagSet: (klendRedeem.ix.data[9] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
     redeemCtxHashHex: Buffer.from(frToBeBytes(klendRedeem.ctxHash)).toString('hex'),
     recommendedCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 200_000 }),
@@ -453,10 +460,10 @@ console.log({
     vaultState: KVAULT_PRIME_USDC_STATE,
     sharesMint: KVAULT_PRIME_USDC_SHARES_MINT,
     depositIxBytes: vaultDeposit.ix.data.byteLength,
-    depositAccounts: vaultDeposit.prepared.accounts.length,
+    depositAccounts: vaultDeposit.prepared.routerAccounts.length,
     depositCtxHashHex: Buffer.from(frToBeBytes(vaultDeposit.ctxHash)).toString('hex'),
     withdrawIxBytes: vaultWithdraw.ix.data.byteLength,
-    withdrawAccounts: vaultWithdraw.prepared.accounts.length,
+    withdrawAccounts: vaultWithdraw.prepared.routerAccounts.length,
     withdrawFeeOnOutputFlagSet: (vaultWithdraw.ix.data[9] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
     withdrawCtxHashHex: Buffer.from(frToBeBytes(vaultWithdraw.ctxHash)).toString('hex'),
     recommendedCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 250_000 }),

@@ -56,6 +56,9 @@ fun main() {
     val decodedAddr = decodeAudrenAddress(alice.address)
     check(bytesToHex(decodedAddr[0]) == aliceJson.getString("spend_pk_hex"))
     check(alice.address == aliceJson.getString("address"))
+    val aliceSub1Json = v.getJSONObject("alice_sub1")
+    check(aliceSub1.address == aliceSub1Json.getString("address"))
+    check(bytesToHex(aliceSub1.spendPk) == aliceSub1Json.getString("spend_pk_hex"))
 
     println("[1/6 KEYS]")
     println("  Program ID    : $pid (v${protocolVersion()})")
@@ -70,7 +73,12 @@ fun main() {
     val vaultAuthPda = deriveVaultAuthPda(pid, poolId).address
     val lane2Pda = deriveLanePda(pid, poolId, 2u).address
     val escrow5Pda = deriveEscrowPda(pid, poolId, 5u).address
-    check(rootsPda == v.getJSONObject("pdas").getJSONObject("roots").getString("address"))
+    val guardianPda = deriveGuardianPda(pid, poolId).address
+    val wsolGuardPda = deriveVaultGuardPda(pid, poolId, WSOL_MINT).address
+    val pdasJson = v.getJSONObject("pdas")
+    check(rootsPda == pdasJson.getJSONObject("roots").getString("address"))
+    check(guardianPda == pdasJson.getJSONObject("guardian").getString("address"))
+    check(wsolGuardPda == pdasJson.getJSONObject("vault_guard_wsol").getString("address"))
     val ps = decodePoolStateAccount(hexToBytes(v.getJSONObject("pool_state").getString("raw_hex")))
     val rootHistoryJson = v.getJSONObject("root_history")
     val roots = decodeGlobalRootHistoryAccount(hexToBytes(rootHistoryJson.getString("raw_hex")))
@@ -81,6 +89,8 @@ fun main() {
     println("  Vault Auth    : $vaultAuthPda")
     println("  Lane #2 PDA   : $lane2Pda")
     println("  Escrow #5 PDA : $escrow5Pda")
+    println("  Guardian PDA  : $guardianPda")
+    println("  WSOL Guard PDA: $wsolGuardPda")
 
     // 3. MEMOS & ZERO-INDEXER COMPACT STORE
     val memoJson = v.getJSONObject("memo")
@@ -416,12 +426,12 @@ fun main() {
     println("  Mode 2 FVK    : read-only (spend_pk + nk + view_sk + view_pk, zero spend authority)")
     println("  Mode 3 proof  : live ZK >= ${bpSummary.provenThreshold} lamports verified (header ${bpHeader.length} B, spent rejected)")
 
-    // 6. RELAYER & ESCROW CPI
+    // 6. GATEWAY & ESCROW CPI
     val escrowUsdcAta = deriveAta(escrow5Pda, CLASSIC_TOKEN_PROGRAM, USDC_MINT)
     val escrowWsolAta = deriveAta(escrow5Pda, CLASSIC_TOKEN_PROGRAM, WSOL_MINT)
 
-    println("[6/6 RELAYER & ESCROW CPI]")
-    println("  Default relay : ${defaultRelayUrl()}")
+    println("[6/6 GATEWAY & ESCROW CPI]")
+    println("  Default gateway : ${defaultRelayUrl()}")
     println("  Escrow #5 ATAs: usdc=$escrowUsdcAta, wsol=$escrowWsolAta")
     println("  Excluded DEXes: ${jupiterCpiExcludedDexes().joinToString(",")}")
 }

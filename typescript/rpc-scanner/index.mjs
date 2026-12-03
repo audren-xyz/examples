@@ -138,19 +138,19 @@ const cluster =
 try {
   const defaultGatewayUrl =
     cluster === 'devnet' ? AUDREN_DEFAULT_DEVNET_GATEWAY_URL : AUDREN_DEFAULT_GATEWAY_URL;
-  const gateway = new AudrenGatewayClient(
-    process.env.AUDREN_GATEWAY_URL ?? process.env.AUDREN_RELAY_URL ?? defaultGatewayUrl,
-  );
+  const gateway = new AudrenGatewayClient(process.env.AUDREN_GATEWAY_URL ?? defaultGatewayUrl);
   const info = await gateway.getInfo(cluster);
   console.log('\n=== Audren Gateway Info ===');
   console.log({
     gatewayUrl: gateway.baseUrl,
-    spec: info.spec ?? info.service ?? null,
+    spec: info.spec ?? null,
     protocolVersion: info.protocolVersion,
     cluster: info.cluster,
     rootsPda: info.rootsPda ?? rootsPda,
     relayerPubkey: info.relayerPubkey,
     relayerShieldedAddress: info.relayerShieldedAddress ?? null,
+    screeningEnabled: info.policy?.screeningEnabled ?? null,
+    noteRentPerLeafLamports: info.rentSchedule?.noteRentPerLeafLamports ?? null,
   });
 } catch (err) {
   console.log(`\n(Gateway info check skipped: ${err instanceof Error ? err.message : String(err)})`);

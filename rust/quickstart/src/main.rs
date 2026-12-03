@@ -36,11 +36,12 @@ use audren_client::{
         try_decrypt_and_verify_memo_entry, AudrenAddress, AudrenKeys, SelectiveDisclosureProof,
     },
     pda::{
-        derive_ata, derive_escrow_pda, derive_lane_pda, derive_nullifier_pda, derive_pool_pda,
-        derive_roots_pda, derive_unwrap_pda, derive_vault_auth_pda,
+        derive_ata, derive_escrow_pda, derive_guardian_pda, derive_lane_pda, derive_nullifier_pda,
+        derive_pool_pda, derive_roots_pda, derive_unwrap_pda, derive_vault_auth_pda,
+        derive_vault_guard_pda,
     },
     prover::AudrenProver,
-    router::{DEFAULT_RELAY_URL, JUPITER_CPI_EXCLUDED_DEXES},
+    router::{DEFAULT_GATEWAY_URL, JUPITER_CPI_EXCLUDED_DEXES},
     scanner::{decode_global_root_history, decode_pool_state},
     store::CompactWalletStore,
 };
@@ -108,17 +109,23 @@ fn main() {
     let parsed = AudrenAddress::decode(&alice_addr_str).unwrap();
     assert_eq!(parsed.spend_pk, fr_to_be_bytes(&alice.spend_pk));
     assert_eq!(alice_addr_str, v["alice"]["address"].as_str().unwrap());
+    let alice_sub1_addr_str = alice_sub1
+        .address()
+        .encode()
+        .expect("encode valid subaccount aud1 address");
+    assert_eq!(
+        alice_sub1_addr_str,
+        v["alice_sub1"]["address"].as_str().unwrap()
+    );
+    assert_eq!(
+        to_hex(&fr_to_be_bytes(&alice_sub1.spend_pk)),
+        v["alice_sub1"]["spend_pk_hex"].as_str().unwrap()
+    );
 
     println!("[1/6 KEYS]");
     println!("  Program ID    : {program_id} (v{PROTOCOL_VERSION})");
     println!("  Alice aud1    : {alice_addr_str}");
-    println!(
-        "  Subaccount #1 : {}",
-        alice_sub1
-            .address()
-            .encode()
-            .expect("encode valid subaccount aud1 address")
-    );
+    println!("  Subaccount #1 : {alice_sub1_addr_str}");
     println!("  DeFi Session 0: {sess0_addr}");
     println!("  FVK nk        : {}", to_hex(&fvk.nk));
 
@@ -128,9 +135,19 @@ fn main() {
     let (vault_auth_pda, _) = derive_vault_auth_pda(&program_id, pool_id);
     let (lane2_pda, _) = derive_lane_pda(&program_id, pool_id, 2);
     let (escrow5_pda, _) = derive_escrow_pda(&program_id, pool_id, 5);
+    let (guardian_pda, _) = derive_guardian_pda(&program_id, pool_id);
+    let (wsol_guard_pda, _) = derive_vault_guard_pda(&program_id, pool_id, &wsol_mint);
     assert_eq!(
         roots_pda.to_string(),
         v["pdas"]["roots"]["address"].as_str().unwrap()
+    );
+    assert_eq!(
+        guardian_pda.to_string(),
+        v["pdas"]["guardian"]["address"].as_str().unwrap()
+    );
+    assert_eq!(
+        wsol_guard_pda.to_string(),
+        v["pdas"]["vault_guard_wsol"]["address"].as_str().unwrap()
     );
     let pool_state = decode_pool_state(&decode_hex(v["pool_state"]["raw_hex"].as_str().unwrap()))
         .expect("decode PoolState");
@@ -154,6 +171,8 @@ fn main() {
     println!("  Vault Auth    : {vault_auth_pda}");
     println!("  Lane #2 PDA   : {lane2_pda}");
     println!("  Escrow #5 PDA : {escrow5_pda}");
+    println!("  Guardian PDA  : {guardian_pda}");
+    println!("  WSOL Guard PDA: {wsol_guard_pda}");
 
     // 3. MEMOS & ZERO-INDEXER COMPACT STORE
     let eph_sec = decode_hex_arr::<32>(v["memo"]["eph_secret_hex"].as_str().unwrap());
@@ -491,12 +510,12 @@ fn main() {
         bp_header.len()
     );
 
-    // 6. RELAYER & ESCROW CPI
+    // 6. GATEWAY & ESCROW CPI
     let escrow_usdc_ata = derive_ata(&escrow5_pda, &token_prog, &usdc_mint);
     let escrow_wsol_ata = derive_ata(&escrow5_pda, &token_prog, &wsol_mint);
 
-    println!("[6/6 RELAYER & ESCROW CPI]");
-    println!("  Default relay : {DEFAULT_RELAY_URL}");
+    println!("[6/6 GATEWAY & ESCROW CPI]");
+    println!("  Default gateway : {DEFAULT_GATEWAY_URL}");
     println!("  Escrow #5 ATAs: usdc={escrow_usdc_ata}, wsol={escrow_wsol_ata}");
     println!("  Excluded DEXes: {}", JUPITER_CPI_EXCLUDED_DEXES.join(","));
 }

@@ -12,7 +12,7 @@ import { resolve } from 'node:path';
 import {
   ASSET_MODE_PRIVATE,
   ASSET_MODE_PUBLIC,
-  AUDREN_DEFAULT_RELAY_URL,
+  AUDREN_DEFAULT_GATEWAY_URL,
   AUDREN_PROGRAM_ID,
   CLASSIC_TOKEN_PROGRAM_ID,
   CompactWalletStore,
@@ -42,6 +42,7 @@ import {
   deriveAssociatedTokenAddressSync,
   deriveDefiSessionKeypair,
   deriveEscrowPdaSync,
+  deriveGuardianPdaSync,
   deriveKeysFromSeed,
   deriveLanePdaSync,
   deriveNullifierPdaSync,
@@ -51,6 +52,7 @@ import {
   deriveSubaccountKeys,
   deriveUnwrapPdaSync,
   deriveVaultAuthPdaSync,
+  deriveVaultGuardPdaSync,
   encodeBalanceProofHeader,
   encryptNoteMemo,
   exportFullViewingKey,
@@ -101,6 +103,8 @@ const fvk = exportFullViewingKey(alice);
 const parsed = parseAudrenAddress(alice.address);
 assert.equal(toHex(parsed.spendPk), v.alice.spend_pk_hex);
 assert.equal(alice.address, v.alice.address);
+assert.equal(aliceSub1.address, v.alice_sub1.address);
+assert.equal(toHex(aliceSub1.spendPkBytes), v.alice_sub1.spend_pk_hex);
 
 console.log('[1/6 KEYS]');
 console.log(`  Program ID    : ${AUDREN_PROGRAM_ID} (v${PROTOCOL_VERSION})`);
@@ -115,7 +119,11 @@ const rootsPda = deriveRootsPdaSync(poolId).address;
 const vaultAuthPda = deriveVaultAuthPdaSync(poolId).address;
 const lane2Pda = deriveLanePdaSync(poolId, 2).address;
 const escrow5Pda = deriveEscrowPdaSync(poolId, 5).address;
+const guardianPda = deriveGuardianPdaSync(poolId).address;
+const wsolGuardPda = deriveVaultGuardPdaSync(poolId, WSOL_MINT).address;
 assert.equal(rootsPda, v.pdas.roots.address);
+assert.equal(guardianPda, v.pdas.guardian.address);
+assert.equal(wsolGuardPda, v.pdas.vault_guard_wsol.address);
 const poolState = decodePoolState(fromHex(v.pool_state.raw_hex));
 const roots = decodeGlobalRootHistory(fromHex(v.root_history.raw_hex));
 
@@ -129,6 +137,8 @@ console.log(
 console.log(`  Vault Auth    : ${vaultAuthPda}`);
 console.log(`  Lane #2 PDA   : ${lane2Pda}`);
 console.log(`  Escrow #5 PDA : ${escrow5Pda}`);
+console.log(`  Guardian PDA  : ${guardianPda}`);
+console.log(`  WSOL Guard PDA: ${wsolGuardPda}`);
 
 // 3. MEMOS & ZERO-INDEXER COMPACT STORE
 const ephSec = fromHex(v.memo.eph_secret_hex);
@@ -404,7 +414,7 @@ console.log(
   `  Mode 3 proof  : live ZK >= ${bpSummary.provenThreshold} lamports verified (header ${bpHeader.length} B, spent rejected)`,
 );
 
-// 6. RELAYER & ESCROW CPI
+// 6. GATEWAY & ESCROW CPI
 const escrowUsdcAta = deriveAssociatedTokenAddressSync(
   escrow5Pda,
   USDC_MINT,
@@ -416,7 +426,7 @@ const escrowWsolAta = deriveAssociatedTokenAddressSync(
   CLASSIC_TOKEN_PROGRAM_ID,
 ).address;
 
-console.log('[6/6 RELAYER & ESCROW CPI]');
-console.log(`  Default relay : ${AUDREN_DEFAULT_RELAY_URL}`);
+console.log('[6/6 GATEWAY & ESCROW CPI]');
+console.log(`  Default gateway : ${AUDREN_DEFAULT_GATEWAY_URL}`);
 console.log(`  Escrow #5 ATAs: usdc=${escrowUsdcAta}, wsol=${escrowWsolAta}`);
 console.log(`  Excluded DEXes: ${JUPITER_CPI_EXCLUDED_DEXES.join(',')}`);

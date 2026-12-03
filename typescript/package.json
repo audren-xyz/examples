@@ -4,13 +4,13 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@audren-xyz/sdk": "^1.6.4"
+    "@audren-xyz/sdk": "^1.6.5"
   },
   "scripts": {
     "quickstart": "node quickstart/index.mjs",
     "merchant-invoicing": "node merchant-invoicing/index.mjs",
-    "scan": "node dataslice-scanner/index.mjs",
-    "swap-plan": "node jupiter-private-swap/index.mjs",
+    "scan": "node rpc-scanner/index.mjs",
+    "swap-plan": "node private-swap/index.mjs",
     "kamino-defi": "node kamino-private-defi/index.mjs",
     "holdings-proof": "node holdings-proof/index.mjs"
   }

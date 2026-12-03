@@ -39,7 +39,10 @@ import {
   AudrenBalanceProofError,
   BALANCE_PROOF_HTTP_HEADER,
   CompactWalletStore,
+  DEFAULT_ROOT_EPOCH_INTERVAL,
   NUM_LANES,
+  PROTOCOL_VERSION,
+  ROOTS_MAGIC,
   ROOT_HISTORY_LEN,
   RT_OFF_BUMP,
   RT_OFF_EPOCH_COUNT,
@@ -50,6 +53,7 @@ import {
   RT_OFF_LATEST_LANE_ROOTS,
   RT_OFF_LATEST_SLOT,
   RT_OFF_LATEST_SUPER_ROOT,
+  RT_OFF_MAGIC,
   RT_OFF_POOL_ID,
   RT_OFF_SLOT_COUNT,
   RT_OFF_SLOT_CURSOR,
@@ -98,8 +102,8 @@ function buildMockGlobalRootHistory(lane0LeavesFr, latestSlot = 500_000n) {
   const superRootBytes = frToBeBytes(computeSuperRoot4Ary(laneRootsFr));
   const buf = new Uint8Array(ROOT_HISTORY_LEN);
   const dv = new DataView(buf.buffer);
-  buf.set([65, 85, 68, 49, 82, 84, 48, 49], 0); // "AUD1RT01"
-  buf[RT_OFF_VERSION] = 1;
+  buf.set(new TextEncoder().encode(ROOTS_MAGIC), RT_OFF_MAGIC);
+  buf[RT_OFF_VERSION] = PROTOCOL_VERSION;
   buf[RT_OFF_BUMP] = 254;
   dv.setUint16(RT_OFF_SLOT_CURSOR, 0, true);
   dv.setUint32(RT_OFF_POOL_ID, 0, true);
@@ -108,8 +112,8 @@ function buildMockGlobalRootHistory(lane0LeavesFr, latestSlot = 500_000n) {
   dv.setUint16(RT_OFF_EPOCH_COUNT, 1, true);
   dv.setBigUint64(RT_OFF_LATEST_SLOT, latestSlot, true);
   dv.setBigUint64(RT_OFF_STABLE_SLOT, latestSlot, true);
-  dv.setBigUint64(RT_OFF_STABLE_EPOCH_ID, latestSlot / 32n, true);
-  dv.setBigUint64(RT_OFF_EPOCH_INTERVAL, 32n, true);
+  dv.setBigUint64(RT_OFF_STABLE_EPOCH_ID, latestSlot / DEFAULT_ROOT_EPOCH_INTERVAL, true);
+  dv.setBigUint64(RT_OFF_EPOCH_INTERVAL, DEFAULT_ROOT_EPOCH_INTERVAL, true);
   buf.set(superRootBytes, RT_OFF_LATEST_SUPER_ROOT);
   buf.set(superRootBytes, RT_OFF_STABLE_SUPER_ROOT);
   for (let l = 0; l < NUM_LANES; l++) {

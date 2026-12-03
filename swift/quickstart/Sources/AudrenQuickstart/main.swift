@@ -4,20 +4,17 @@ import AudrenSDK
 private struct KeyVector: Decodable {
     let seed_hex: String
     let spend_pk_hex: String
-    let nk_hex: String
     let view_pk_hex: String
     let address: String
 }
-private struct DefiSessionVector: Decodable {
-    let pubkey_b58: String
-}
 private struct PdaAddressVector: Decodable {
     let address: String
-    let bump: UInt8
 }
 private struct PdaVectors: Decodable {
     let nullifier_hex: String
     let roots: PdaAddressVector
+    let guardian: PdaAddressVector
+    let vault_guard_wsol: PdaAddressVector
 }
 private struct AssetIdVectors: Decodable {
     let wsol_asset_id_hex: String
@@ -42,10 +39,6 @@ private struct Groth16Vector: Decodable {
     let out0_stealth_owner_hex: String
     let out1_stealth_owner_hex: String
     let nf0_hex: String
-    let nf1_hex: String
-    let cm0_hex: String
-    let cm1_hex: String
-    let cm2_hex: String
     let public_input_hash_hex: String
     let proof_192_hex: String
 }
@@ -66,8 +59,6 @@ private struct ConformanceVectors: Decodable {
     let alice: KeyVector
     let alice_sub1: KeyVector
     let bob: KeyVector
-    let defi_session_0: DefiSessionVector
-    let defi_session_3: DefiSessionVector
     let asset_ids: AssetIdVectors
     let pdas: PdaVectors
     let memo: MemoVector
@@ -151,6 +142,8 @@ let fvk = try exportFullViewingKey(seed: aliceSeed)
 let decodedAddr = try decodeAudrenAddress(encoded: alice.address)
 precondition(dataToHex(decodedAddr[0]) == v.alice.spend_pk_hex)
 precondition(alice.address == v.alice.address)
+precondition(aliceSub1.address == v.alice_sub1.address)
+precondition(dataToHex(aliceSub1.spendPk) == v.alice_sub1.spend_pk_hex)
 
 print("[1/6 KEYS]")
 print("  Program ID    : \(pid) (v\(protocolVersion()))")
@@ -165,7 +158,11 @@ let rootsPda = try deriveRootsPda(programId: pid, poolId: poolId).address
 let vaultAuthPda = try deriveVaultAuthPda(programId: pid, poolId: poolId).address
 let lane2Pda = try deriveLanePda(programId: pid, poolId: poolId, laneId: 2).address
 let escrow5Pda = try deriveEscrowPda(programId: pid, poolId: poolId, shardId: 5).address
+let guardianPda = try deriveGuardianPda(programId: pid, poolId: poolId).address
+let wsolGuardPda = try deriveVaultGuardPda(programId: pid, poolId: poolId, mint: wsolMint).address
 precondition(rootsPda == v.pdas.roots.address)
+precondition(guardianPda == v.pdas.guardian.address)
+precondition(wsolGuardPda == v.pdas.vault_guard_wsol.address)
 let ps = try decodePoolStateAccount(data: hexToData(v.pool_state.raw_hex))
 let roots = try decodeGlobalRootHistoryAccount(data: hexToData(v.root_history.raw_hex))
 
@@ -175,6 +172,8 @@ print("  Roots PDA     : \(rootsPda) (slot_cursor=\(roots.slotCursor), epoch_cur
 print("  Vault Auth    : \(vaultAuthPda)")
 print("  Lane #2 PDA   : \(lane2Pda)")
 print("  Escrow #5 PDA : \(escrow5Pda)")
+print("  Guardian PDA  : \(guardianPda)")
+print("  WSOL Guard PDA: \(wsolGuardPda)")
 
 // 3. MEMOS & ZERO-INDEXER COMPACT STORE
 let amount = v.memo.amount
@@ -513,11 +512,11 @@ print("  Mode 1 proof  : verified against on-chain leaf (tampered rejected)")
 print("  Mode 2 FVK    : read-only (spend_pk + nk + view_sk + view_pk, zero spend authority)")
 print("  Mode 3 proof  : live ZK >= \(bpSummary.provenThreshold) lamports verified (header \(bpHeader.count) B, spent rejected)")
 
-// 6. RELAYER & ESCROW CPI
+// 6. GATEWAY & ESCROW CPI
 let escrowUsdcAta = try deriveAta(owner: escrow5Pda, tokenProgram: classicTokenProg, mint: usdcMint)
 let escrowWsolAta = try deriveAta(owner: escrow5Pda, tokenProgram: classicTokenProg, mint: wsolMint)
 
-print("[6/6 RELAYER & ESCROW CPI]")
-print("  Default relay : \(defaultRelayUrl())")
+print("[6/6 GATEWAY & ESCROW CPI]")
+print("  Default gateway : \(defaultRelayUrl())")
 print("  Escrow #5 ATAs: usdc=\(escrowUsdcAta), wsol=\(escrowWsolAta)")
 print("  Excluded DEXes: \(jupiterCpiExcludedDexes().joined(separator: ","))")

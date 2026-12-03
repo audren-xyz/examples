@@ -15,15 +15,15 @@ use audren_client::{
     },
     audren_core::{
         layout::{
-            GlobalRootHistory, MEMO_CT_LEN, MEMO_ENTRY_WIRE_LEN, MEMO_PAYMENT_ID_LEN,
+            GlobalRootHistory, MEMO_CT_LEN, MEMO_ENTRY_WIRE_LEN, MEMO_PAYMENT_ID_LEN, ROOTS_MAGIC,
             ROOT_HISTORY_LEN, RT_OFF_BUMP, RT_OFF_EPOCH_COUNT, RT_OFF_EPOCH_CURSOR,
             RT_OFF_EPOCH_INTERVAL, RT_OFF_EPOCH_RING, RT_OFF_LATEST_LANE_COUNTS,
-            RT_OFF_LATEST_LANE_ROOTS, RT_OFF_LATEST_SLOT, RT_OFF_LATEST_SUPER_ROOT,
+            RT_OFF_LATEST_LANE_ROOTS, RT_OFF_LATEST_SLOT, RT_OFF_LATEST_SUPER_ROOT, RT_OFF_MAGIC,
             RT_OFF_POOL_ID, RT_OFF_SLOT_COUNT, RT_OFF_SLOT_CURSOR, RT_OFF_SLOT_RING,
             RT_OFF_STABLE_EPOCH_ID, RT_OFF_STABLE_LANE_COUNTS, RT_OFF_STABLE_LANE_ROOTS,
             RT_OFF_STABLE_SLOT, RT_OFF_STABLE_SUPER_ROOT, RT_OFF_VERSION,
         },
-        NUM_LANES, WSOL_MINT,
+        DEFAULT_ROOT_EPOCH_INTERVAL, NUM_LANES, PROTOCOL_VERSION, WSOL_MINT,
     },
     balance_proof::{
         balance_proof_rpc_accounts, decode_balance_proof_header, derive_gateway_holdings_challenge,
@@ -32,7 +32,7 @@ use audren_client::{
         ProveHoldingsParams,
     },
     keys::{
-        encrypt_note_memo_with_payment_id, try_decrypt_and_verify_memo_entry, AudrenKeys,
+        encrypt_self_note_memo_with_payment_id, try_decrypt_and_verify_memo_entry, AudrenKeys,
         SelectiveDisclosureProof,
     },
     prover::AudrenProver,
@@ -65,8 +65,8 @@ fn build_mock_root_history(lane0_leaves_be: &[[u8; 32]], latest_slot: u64) -> Ve
     let super_root = fr_to_be_bytes(&compute_super_root_4ary(&lane_roots));
 
     let mut buf = vec![0u8; ROOT_HISTORY_LEN];
-    buf[0..8].copy_from_slice(b"AUD1RT01");
-    buf[RT_OFF_VERSION] = 1;
+    buf[RT_OFF_MAGIC..RT_OFF_MAGIC + 8].copy_from_slice(&ROOTS_MAGIC);
+    buf[RT_OFF_VERSION] = PROTOCOL_VERSION;
     buf[RT_OFF_BUMP] = 254;
     buf[RT_OFF_SLOT_CURSOR..RT_OFF_SLOT_CURSOR + 2].copy_from_slice(&0u16.to_le_bytes());
     buf[RT_OFF_POOL_ID..RT_OFF_POOL_ID + 4].copy_from_slice(&0u32.to_le_bytes());
@@ -76,8 +76,9 @@ fn build_mock_root_history(lane0_leaves_be: &[[u8; 32]], latest_slot: u64) -> Ve
     buf[RT_OFF_LATEST_SLOT..RT_OFF_LATEST_SLOT + 8].copy_from_slice(&latest_slot.to_le_bytes());
     buf[RT_OFF_STABLE_SLOT..RT_OFF_STABLE_SLOT + 8].copy_from_slice(&latest_slot.to_le_bytes());
     buf[RT_OFF_STABLE_EPOCH_ID..RT_OFF_STABLE_EPOCH_ID + 8]
-        .copy_from_slice(&(latest_slot / 32).to_le_bytes());
-    buf[RT_OFF_EPOCH_INTERVAL..RT_OFF_EPOCH_INTERVAL + 8].copy_from_slice(&32u64.to_le_bytes());
+        .copy_from_slice(&(latest_slot / DEFAULT_ROOT_EPOCH_INTERVAL).to_le_bytes());
+    buf[RT_OFF_EPOCH_INTERVAL..RT_OFF_EPOCH_INTERVAL + 8]
+        .copy_from_slice(&DEFAULT_ROOT_EPOCH_INTERVAL.to_le_bytes());
     buf[RT_OFF_LATEST_SUPER_ROOT..RT_OFF_LATEST_SUPER_ROOT + 32].copy_from_slice(&super_root);
     buf[RT_OFF_STABLE_SUPER_ROOT..RT_OFF_STABLE_SUPER_ROOT + 32].copy_from_slice(&super_root);
     for l in 0..NUM_LANES {
@@ -115,14 +116,14 @@ fn main() {
     let fvk = treasury.full_viewing_key();
     let amount = 250_000_000u64;
     let invoice_id: [u8; MEMO_PAYMENT_ID_LEN] = *b"INV-2026-00042";
-    let (tweak, blinding, memo_106) = encrypt_note_memo_with_payment_id(
-        &treasury.view_pk,
+    let (tweak, blinding, memo_106) = encrypt_self_note_memo_with_payment_id(
+        &fvk.nk,
         eph_secret,
         amount,
         &WSOL_MINT,
         invoice_id,
     )
-    .expect("valid recipient view_pk");
+    .expect("valid self-memo nk key");
     let stealth = derive_stealth_owner(treasury.spend_pk, tweak);
     let asset_id = derive_asset_id(&WSOL_MINT);
     let cm_fr = compute_note_commitment(stealth, asset_id, amount, blinding);
