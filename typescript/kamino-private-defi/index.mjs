@@ -139,9 +139,10 @@ const assetUsdc = frToBeBytes(deriveAssetId(base58Decode(USDC_MINT)));
 const assetCUsdc = frToBeBytes(deriveAssetId(base58Decode(KLEND_CUSDC_MINT)));
 const assetPrimeShares = frToBeBytes(deriveAssetId(base58Decode(KVAULT_PRIME_USDC_SHARES_MINT)));
 
-// Zero-signer pre-instruction required before KLend supply/redeem (allowlisted by default on
-// `relay.audren.xyz`; standalone `audren-gateway/v1` operators ship `ALLOWED_PRE_IX_RULES_JSON="[]"`
-// and must explicitly allowlist `KLend` + `02da8aeb4fc91966`, or users may submit directly / via burner)
+// Zero-signer pre-instruction required before KLend supply/redeem (allowlisted on hosted
+// `gateway.audren.xyz`; fresh self-hosted `audren-gateway/v1` templates ship
+// `ALLOWED_PRE_IX_RULES_JSON="[]"` by default and must explicitly allowlist `KLend` +
+// `02da8aeb4fc91966`, or users may submit directly / via a one-time burner wallet)
 const klendRefreshReservePreIx = {
   programId: KLEND_PROGRAM_ID,
   accounts: [
