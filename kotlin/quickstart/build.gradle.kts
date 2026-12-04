@@ -8,7 +8,7 @@ repositories {
 }
 
 dependencies {
-    implementation("xyz.audren:audren-sdk-kotlin:1.6.0")
+    implementation("xyz.audren:audren-sdk-kotlin:1.7.0")
     implementation("org.json:json:20250107")
 }
 
