@@ -247,8 +247,9 @@ async function main() {
       {
         fetchMultipleAccountsWithOwner: async (addrs) => [
           { owner: AUDREN_PROGRAM_ID, data: rootHistoryBytes },
-          { owner: SYSTEM_PROGRAM_ID, data: new Uint8Array(0) }, // 1-lamport dust griefing -> unspent!
-          ...addrs.slice(2).map(() => null),
+          null, // RootCheckpoint PDA (unarchived; verified against live GlobalRootHistory)
+          { owner: SYSTEM_PROGRAM_ID, data: new Uint8Array(0) }, // 1-lamport dust griefing on nf0 -> unspent!
+          ...addrs.slice(3).map(() => null),
         ],
       },
     );
@@ -353,8 +354,9 @@ async function main() {
           {
             fetchMultipleAccountsWithOwner: async (addrs) => [
               { owner: AUDREN_PROGRAM_ID, data: rootHistoryBytes },
-              { owner: AUDREN_PROGRAM_ID, data: new Uint8Array(0) },
-              ...addrs.slice(2).map(() => null),
+              null, // RootCheckpoint PDA
+              { owner: AUDREN_PROGRAM_ID, data: new Uint8Array(0) }, // spent 0-byte nf0 NullifierPDA!
+              ...addrs.slice(3).map(() => null),
             ],
           },
         ),
