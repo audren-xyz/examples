@@ -245,7 +245,7 @@ fn main() {
     // (NEVER require `!a.data.is_empty()`).
     let unspent = vec![false; rpc_accs.nullifier_pdas.len()];
     let verified =
-        verify_threshold_balance_proof_on_chain(&decoded, &expected, &rh_bytes, &unspent, Some(0))
+        verify_threshold_balance_proof_on_chain(&decoded, &expected, &rh_bytes, &unspent, None)
             .expect("live unspent Mode 3 proof must pass");
     println!(
         "Mode 3 Live >= 20 SOL : VALID (proven >= {} lamports, {} sub-proofs, {} unspent nullifiers; 25 SOL exact balance hidden, header={} B)",
@@ -257,7 +257,7 @@ fn main() {
 
     let spent = vec![true, false];
     assert!(
-        verify_threshold_balance_proof_on_chain(&decoded, &expected, &rh_bytes, &spent, Some(0))
+        verify_threshold_balance_proof_on_chain(&decoded, &expected, &rh_bytes, &spent, None)
             .is_err(),
         "spent note must fail live Mode 3 verification"
     );

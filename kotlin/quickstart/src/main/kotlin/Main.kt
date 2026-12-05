@@ -405,7 +405,7 @@ fun main() {
         bpExp,
         rhRawBytes,
         listOf(false, false),
-        0uL
+        null
     )
     var spentRejected = false
     try {
@@ -414,7 +414,7 @@ fun main() {
             bpExp,
             rhRawBytes,
             listOf(true, false),
-            0uL
+            null
         )
     } catch (_: AudrenFfiException) {
         spentRejected = true

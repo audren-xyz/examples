@@ -491,7 +491,7 @@ let bpSummary = try verifyThresholdBalanceProofOnChainFfi(
     expected: bpExp,
     rootHistoryAccountData: rhRaw,
     nullifierAccountExists: [false, false],
-    maxRootAgeSlots: 0
+    maxRootAgeSlots: nil
 )
 var spentRejected = false
 do {
@@ -500,7 +500,7 @@ do {
         expected: bpExp,
         rootHistoryAccountData: rhRaw,
         nullifierAccountExists: [true, false],
-        maxRootAgeSlots: 0
+        maxRootAgeSlots: nil
     )
 } catch {
     spentRejected = true

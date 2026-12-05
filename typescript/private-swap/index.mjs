@@ -26,6 +26,7 @@ import {
   WSOL_MINT,
   base58Decode,
   base58Encode,
+  computeSafeMaxRouterAccounts,
   deriveAssociatedTokenAddressSync,
   deriveEscrowPdaSync,
   deriveRootsPdaSync,
@@ -50,6 +51,12 @@ const { address: escrowWsolAta } = deriveAssociatedTokenAddressSync(
 
 const router = AudrenSwapRouter.fromEnv(process.env);
 const configuredProviders = router.listProviders().filter((p) => p.enabled).map((p) => p.id);
+const provider = (process.env.SWAP_PROVIDER ?? 'auto').trim().toLowerCase();
+const safeMaxRouterAccounts = computeSafeMaxRouterAccounts({
+  distinctTokenPrograms: false,
+  maxAccountsIncludesBaseAccounts:
+    provider === 'auto' ? !configuredProviders.includes('okx') : provider !== 'okx',
+});
 
 if (process.env.LIVE_QUOTE === '1') {
   if (configuredProviders.length === 0) {
@@ -58,14 +65,14 @@ if (process.env.LIVE_QUOTE === '1') {
     );
   }
   const plan = await router.planPrivateSwap({
-    provider: process.env.SWAP_PROVIDER ?? 'auto',
+    provider,
     poolId: 0,
     shardId: 0,
     inputMint: USDC_MINT,
     outputMint: WSOL_MINT,
     amount: '10000000',
     slippageBps: 50,
-    maxAccounts: 28,
+    maxAccounts: safeMaxRouterAccounts,
   });
   const outerSigners = plan.prepared.routerAccounts.filter((a) => a.isSigner).length;
   assert.equal(outerSigners, 0);
@@ -77,9 +84,11 @@ if (process.env.LIVE_QUOTE === '1') {
     routerProgramId: plan.instructions.swapInstruction.programId,
     rootsPda,
     escrowPda: plan.prepared.escrowPda,
+    safeMaxRouterAccounts,
     outerRouterAccountCount: plan.prepared.routerAccounts.length,
     outerSigners,
     computeUnitLimit: plan.instructions.computeUnitLimit,
+    heapSize: plan.instructions.heapSize ?? null,
     excludedDexesCount: JUPITER_CPI_EXCLUDED_DEXES.length,
   });
 } else {
@@ -117,9 +126,11 @@ if (process.env.LIVE_QUOTE === '1') {
     vaultOutAta: prepared.vaultOutAta,
     escrowInAta: prepared.escrowInAta,
     escrowOutAta: prepared.escrowOutAta,
+    safeMaxRouterAccounts,
     outerRouterAccountCount: prepared.routerAccounts.length,
     outerSigners,
     recommendedCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 600_000 }),
+    heapSize: null,
     excludedDexesCount: JUPITER_CPI_EXCLUDED_DEXES.length,
   });
 }

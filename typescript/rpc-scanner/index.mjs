@@ -43,12 +43,19 @@ if (process.env.AUDREN_SEED_HEX) {
     console.error('AUDREN_SEED_HEX must be exactly 64 hex characters (32 bytes).');
     process.exit(1);
   }
-  seed = new Uint8Array(Buffer.from(cleanHex, 'hex'));
+  const raw = Buffer.from(cleanHex, 'hex');
+  seed = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
 } else {
-  seed = new Uint8Array(randomBytes(32));
+  const raw = randomBytes(32);
+  seed = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
 }
 
-const keys = deriveKeysFromSeed(seed);
+let keys;
+try {
+  keys = deriveKeysFromSeed(seed);
+} finally {
+  seed.fill(0);
+}
 const fvk = exportFullViewingKey(keys);
 const store = new CompactWalletStore(0, 0n);
 const fetchBatch = createSolanaRpcBatchFetcher(rpcUrl, 'confirmed');
@@ -59,6 +66,7 @@ let pool;
 let lanes;
 let discoveredNotes = 0;
 let syncRounds = 0;
+let syncComplete = false;
 const MAX_SYNC_ROUNDS = 64;
 for (;;) {
   const res = await syncCompactStoreWithRpc({
@@ -71,7 +79,8 @@ for (;;) {
   lanes = res.lanes;
   discoveredNotes += res.discoveredNotes;
   syncRounds += 1;
-  if (!res.incomplete || syncRounds >= MAX_SYNC_ROUNDS) break;
+  syncComplete = !res.incomplete;
+  if (syncComplete || syncRounds >= MAX_SYNC_ROUNDS) break;
 }
 
 const unspent = store.unspentNotes();
@@ -124,6 +133,8 @@ console.log({
       numNfs: 0,
     }).length,
   })),
+  syncRounds,
+  syncComplete,
   discoveredNotes,
   unspentNotes: unspent.length,
 });

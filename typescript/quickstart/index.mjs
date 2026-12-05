@@ -397,14 +397,14 @@ const rhRaw = fromHex(v.root_history.raw_hex);
 const bpSummary = await verifyHoldings(bpHeader, bpExp, {
   rootHistoryAccountData: rhRaw,
   nullifierAccountExists: [false, false],
-  maxRootAgeSlots: 0n,
 });
-await assert.rejects(() =>
-  verifyHoldings(bpHeader, bpExp, {
-    rootHistoryAccountData: rhRaw,
-    nullifierAccountExists: [true, false],
-    maxRootAgeSlots: 0n,
-  }),
+await assert.rejects(
+  () =>
+    verifyHoldings(bpHeader, bpExp, {
+      rootHistoryAccountData: rhRaw,
+      nullifierAccountExists: [true, false],
+    }),
+  { code: 'NOTE_SPENT' },
 );
 
 console.log('[5/6 DISCLOSURE & COMPLIANCE]');

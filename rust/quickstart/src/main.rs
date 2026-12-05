@@ -489,7 +489,7 @@ fn main() {
         &bp_exp,
         &rh_raw,
         &[false, false],
-        Some(0),
+        None,
     )
     .expect("live Mode 3 proof passes");
     assert!(verify_threshold_balance_proof_on_chain(
@@ -497,7 +497,7 @@ fn main() {
         &bp_exp,
         &rh_raw,
         &[true, false],
-        Some(0),
+        None,
     )
     .is_err());
 
