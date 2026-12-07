@@ -284,7 +284,7 @@ assert.equal(recovered.amount, amount);
 
 // 5. Prove a real 192 B BN254 Groth16 sponsored economy claim (omitNf1 = true, relayerFee = 0n) into Bob's shielded vault
 const leaves = [0n, 0n, 0n, prepared.commitment];
-let laneRoot = computeSubtree256Root(leaves, SUBTREE_LEVELS_4ARY);
+let laneRoot = computeSubtree256Root(leaves, leaves.length);
 for (let h = SUBTREE_LEVELS_4ARY; h < LANE_DEPTH_4ARY; h++) {
   const z = ZERO_HASHES_4ARY[h];
   laneRoot = poseidon4(laneRoot, z, z, z);

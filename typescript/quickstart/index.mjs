@@ -411,7 +411,7 @@ console.log('[5/6 DISCLOSURE & COMPLIANCE]');
 console.log('  Mode 1 proof  : verified against on-chain leaf (tampered rejected)');
 console.log('  Mode 2 FVK    : read-only (spend_pk + nk + view_sk + view_pk, zero spend authority)');
 console.log(
-  `  Mode 3 proof  : live ZK >= ${bpSummary.provenThreshold} lamports verified (header ${bpHeader.length} B, spent rejected)`,
+  `  Mode 3 proof  : offline-fixture ZK >= ${bpSummary.provenThreshold} lamports verified (header ${bpHeader.length} B, spent rejected)`,
 );
 
 // 6. GATEWAY & ESCROW CPI

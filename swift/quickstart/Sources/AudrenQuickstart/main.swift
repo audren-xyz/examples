@@ -510,7 +510,7 @@ precondition(spentRejected)
 print("[5/6 DISCLOSURE & COMPLIANCE]")
 print("  Mode 1 proof  : verified against on-chain leaf (tampered rejected)")
 print("  Mode 2 FVK    : read-only (spend_pk + nk + view_sk + view_pk, zero spend authority)")
-print("  Mode 3 proof  : live ZK >= \(bpSummary.provenThreshold) lamports verified (header \(bpHeader.count) B, spent rejected)")
+print("  Mode 3 proof  : offline-fixture ZK >= \(bpSummary.provenThreshold) lamports verified (header \(bpHeader.count) B, spent rejected)")
 
 // 6. GATEWAY & ESCROW CPI
 let escrowUsdcAta = try deriveAta(owner: escrow5Pda, tokenProgram: classicTokenProg, mint: usdcMint)

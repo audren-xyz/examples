@@ -248,7 +248,7 @@ fn main() {
         verify_threshold_balance_proof_on_chain(&decoded, &expected, &rh_bytes, &unspent, None)
             .expect("live unspent Mode 3 proof must pass");
     println!(
-        "Mode 3 Live >= 20 SOL : VALID (proven >= {} lamports, {} sub-proofs, {} unspent nullifiers; 25 SOL exact balance hidden, header={} B)",
+        "Mode 3 Offline >= 20 SOL : VALID (proven >= {} lamports, {} sub-proofs, {} unspent nullifiers; 25 SOL exact balance hidden, header={} B)",
         verified.proven_threshold,
         verified.sub_proof_count,
         verified.unique_nullifiers.len(),
@@ -261,5 +261,5 @@ fn main() {
             .is_err(),
         "spent note must fail live Mode 3 verification"
     );
-    println!("Mode 3 Spent Note     : REJECTED (live 0-byte NullifierPDA non-existence enforced)");
+    println!("Mode 3 Spent Note        : REJECTED (offline fixture 0-byte NullifierPDA non-existence enforced)");
 }

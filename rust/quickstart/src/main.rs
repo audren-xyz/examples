@@ -505,7 +505,7 @@ fn main() {
     println!("  Mode 1 proof  : verified against on-chain leaf (tampered rejected)");
     println!("  Mode 2 FVK    : read-only (spend_pk + nk + view_sk + view_pk, zero spend authority)");
     println!(
-        "  Mode 3 proof  : live ZK >= {} lamports verified (header {} B, spent rejected)",
+        "  Mode 3 proof  : offline-fixture ZK >= {} lamports verified (header {} B, spent rejected)",
         bp_summary.proven_threshold,
         bp_header.len()
     );

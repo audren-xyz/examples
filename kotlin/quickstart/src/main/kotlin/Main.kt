@@ -424,7 +424,7 @@ fun main() {
     println("[5/6 DISCLOSURE & COMPLIANCE]")
     println("  Mode 1 proof  : verified against on-chain leaf (tampered rejected)")
     println("  Mode 2 FVK    : read-only (spend_pk + nk + view_sk + view_pk, zero spend authority)")
-    println("  Mode 3 proof  : live ZK >= ${bpSummary.provenThreshold} lamports verified (header ${bpHeader.length} B, spent rejected)")
+    println("  Mode 3 proof  : offline-fixture ZK >= ${bpSummary.provenThreshold} lamports verified (header ${bpHeader.length} B, spent rejected)")
 
     // 6. GATEWAY & ESCROW CPI
     val escrowUsdcAta = deriveAta(escrow5Pda, CLASSIC_TOKEN_PROGRAM, USDC_MINT)
