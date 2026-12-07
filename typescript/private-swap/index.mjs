@@ -4,8 +4,11 @@
  *
  * Abstracts Jupiter, DFlow, OKX (WebCrypto HMAC-SHA256), Titan, Bedrock, bloXroute, and custom adapters
  * behind one uniform `planPrivateSwap()` call with `'auto'` parallel best-price racing,
- * quote-time `escrow` PDA binding, PDA-CPI excluded venue filtering, fail-closed
- * `AUDREN_AUDITED_SWAP_ROUTERS` verification, and Solana transaction-wide writability promotion.
+ * `escrow` PDA binding (at quote time for OKX/Titan/bloXroute, at instruction-build time for
+ * Jupiter/DFlow/Bedrock), default CPI-excluded venue filtering on adapters supporting venue exclusions,
+ * automatic per-adapter 64-`AccountMeta` CPI budgeting (incl. Bedrock compact defaults, runner-up
+ * `rankedQuotes` fallback, and step-down ladder), fail-closed `AUDREN_AUDITED_SWAP_ROUTERS`
+ * verification, and Solana transaction-wide writability promotion.
  *
  * Run (from `typescript/`):
  *   pnpm swap-plan                                  # offline multi-aggregator escrow planning
@@ -54,8 +57,7 @@ const configuredProviders = router.listProviders().filter((p) => p.enabled).map(
 const provider = (process.env.SWAP_PROVIDER ?? 'auto').trim().toLowerCase();
 const safeMaxRouterAccounts = computeSafeMaxRouterAccounts({
   distinctTokenPrograms: false,
-  maxAccountsIncludesBaseAccounts:
-    provider === 'auto' ? !configuredProviders.includes('okx') : provider !== 'okx',
+  maxAccountsIncludesBaseAccounts: true,
 });
 
 if (process.env.LIVE_QUOTE === '1') {
@@ -64,6 +66,8 @@ if (process.env.LIVE_QUOTE === '1') {
       'LIVE_QUOTE=1 requires at least one aggregator credential in env (JUPITER_API_KEY, DFLOW_API_KEY, OKX_API_KEY/OKX_SECRET_KEY/OKX_PASSPHRASE, TITAN_API_KEY, BEDROCK_API_URL, or BLOXROUTE_API_URL/BLOXROUTE_AUTH_HEADER)',
     );
   }
+  // Leave `maxAccounts` omitted so `planPrivateSwap()` computes per-adapter 64-AccountMeta CPI
+  // bounds automatically (including Bedrock compact defaults, runner-up fallback, and step-down ladder).
   const plan = await router.planPrivateSwap({
     provider,
     poolId: 0,
@@ -72,7 +76,6 @@ if (process.env.LIVE_QUOTE === '1') {
     outputMint: WSOL_MINT,
     amount: '10000000',
     slippageBps: 50,
-    maxAccounts: safeMaxRouterAccounts,
   });
   const outerSigners = plan.prepared.routerAccounts.filter((a) => a.isSigner).length;
   assert.equal(outerSigners, 0);
@@ -84,12 +87,11 @@ if (process.env.LIVE_QUOTE === '1') {
     routerProgramId: plan.instructions.swapInstruction.programId,
     rootsPda,
     escrowPda: plan.prepared.escrowPda,
-    safeMaxRouterAccounts,
     outerRouterAccountCount: plan.prepared.routerAccounts.length,
     outerSigners,
     computeUnitLimit: plan.instructions.computeUnitLimit,
     heapSize: plan.instructions.heapSize ?? null,
-    excludedDexesCount: JUPITER_CPI_EXCLUDED_DEXES.length,
+    intermediateEscrowAtasCount: (plan.instructions.intermediateEscrowAtas ?? []).length,
   });
 } else {
   const sampleAmmUsdcVault = base58Encode(new Uint8Array(32).fill(0xaa));

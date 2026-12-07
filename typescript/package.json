@@ -4,11 +4,12 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@audren-xyz/sdk": "^1.7.1"
+    "@audren-xyz/sdk": "^1.7.2"
   },
   "scripts": {
     "quickstart": "node quickstart/index.mjs",
     "merchant-invoicing": "node merchant-invoicing/index.mjs",
+    "bearer-notes": "node bearer-notes/index.mjs",
     "scan": "node rpc-scanner/index.mjs",
     "swap-plan": "node private-swap/index.mjs",
     "kamino-defi": "node kamino-private-defi/index.mjs",
