@@ -39,9 +39,9 @@ Rules, toolchains, environment variables, and verification commands for maintain
 | `AUDREN_GATEWAY_URL` | `typescript/rpc-scanner` | Privacy Gateway URL override (defaults to `AUDREN_DEFAULT_GATEWAY_URL` = `https://gateway.audren.xyz` on Mainnet and `AUDREN_DEFAULT_DEVNET_GATEWAY_URL` = `https://devnet-gateway.audren.xyz` on Devnet) |
 | `AUDREN_HOLDINGS_HEADER` | `typescript/holdings-proof` | Optional compact `X-Audren-Holdings-Proof` header to verify live against Solana RPC |
 | `AUDREN_MINT` | `typescript/holdings-proof` | Optional expected SPL / WSOL mint address for live verification (default: `WSOL_MINT`) |
-| `AUDREN_MIN_THRESHOLD` | `typescript/holdings-proof` | Optional minimum atomic balance units required in live verification (default: `1n` hidden-asset ownership) |
+| `AUDREN_MIN_THRESHOLD` | `typescript/holdings-proof` | Optional minimum atomic balance units required in live verification (default: `1n` token ownership, exact amount hidden) |
 | `AUDREN_VERIFIER_DOMAIN` | `typescript/holdings-proof` | Optional exact verifier domain expected in live verification |
-| `AUDREN_CHALLENGE_HEX` | `typescript/holdings-proof` | Optional 32-byte hex challenge expected in live verification |
+| `AUDREN_CHALLENGE_HEX` | `typescript/holdings-proof` | Required 32-byte hex challenge when verifying a live `AUDREN_HOLDINGS_HEADER` against `SOLANA_RPC_URL` |
 | `LIVE_QUOTE` / `SWAP_PROVIDER` | `typescript/private-swap` | Set `LIVE_QUOTE=1` with any aggregator env creds (`JUPITER_API_KEY`, `DFLOW_API_KEY`, `OKX_*`, `TITAN_API_KEY`, `BEDROCK_API_URL`, or `BLOXROUTE_API_URL`/`BLOXROUTE_AUTH_HEADER`) and optional `SWAP_PROVIDER` (`auto` \| `jupiter` \| `dflow` \| `okx` \| `titan` \| `bedrock` \| `bloxroute`) to plan a live `AudrenSwapRouter` swap instead of the offline plan |
 
 ## 4. Exact Local Verification & 4-Language Parity Commands

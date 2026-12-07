@@ -5,7 +5,7 @@
  * Demonstrates ALL THREE privacy-preserving holdings primitives with minimal ceremony using
  * 1-call `proveHoldings()`, `provePortfolioHoldings()`, `verifyHoldings()`, and
  * `verifyPortfolioHoldings()`:
- *   1. Hidden Asset Ownership (`minThreshold = 1n` default): prove "I currently hold shielded SOL"
+ *   1. Token Ownership (`minThreshold = 1n` default): prove "I currently hold shielded SOL"
  *      without revealing your balance (8 SOL note / 22 SOL total stays hidden).
  *   2. Multi-Note Threshold Holdings (`>= 20 SOL` across 4 fragmented notes = 8 + 7 + 4 + 3 = 22 SOL):
  *      proves live unspent solvency across 2 disjoint Groth16 sub-proofs with ZERO on-chain
@@ -135,6 +135,11 @@ async function main() {
   // Optional live Solana RPC verification mode for an existing X-Audren-Holdings-Proof header
   const liveHeader = process.env.AUDREN_HOLDINGS_HEADER?.trim();
   const liveRpcUrl = (process.env.SOLANA_RPC_URL ?? process.env.AUDREN_RPC_URL)?.trim();
+  if ((liveHeader && !liveRpcUrl) || (!liveHeader && liveRpcUrl)) {
+    throw new Error(
+      'Live RPC verification mode requires BOTH AUDREN_HOLDINGS_HEADER and SOLANA_RPC_URL (or AUDREN_RPC_URL) plus AUDREN_CHALLENGE_HEX. Unset both to run the offline mock fixture.',
+    );
+  }
   if (liveHeader && liveRpcUrl) {
     const mint = process.env.AUDREN_MINT?.trim() || WSOL_MINT;
     const minThreshold = BigInt(process.env.AUDREN_MIN_THRESHOLD?.trim() || '1');
@@ -160,7 +165,7 @@ async function main() {
     return;
   }
 
-  console.log('=== Audren v1 Mode 3: Live ZK Proof of Holdings & Threshold Proofs ===');
+  console.log('=== Audren v1 Mode 3: ZK Proof of Holdings & Threshold Proofs (Offline Mock Fixture) ===');
 
   // OFFLINE DEMO SEED ONLY: production wallets MUST use crypto.getRandomValues(new Uint8Array(32)).
   const seed = new Uint8Array(32).fill(0x55);
@@ -220,7 +225,7 @@ async function main() {
     const verifierDomain = 'dex.example';
 
     // -------------------------------------------------------------------------
-    // Case A: Hidden Asset Ownership ("I hold SOL, exact balance hidden")
+    // Case A: Token Ownership ("I hold SOL, exact balance hidden")
     // -------------------------------------------------------------------------
     const challengeA = generateBalanceProofChallenge();
     const { header: headerA } = await proveHoldings(prover, {
@@ -228,7 +233,7 @@ async function main() {
       store,
       rootHistory,
       mint: WSOL_MINT,
-      // minThreshold omitted -> defaults to 1n (hidden-asset ownership)
+      // minThreshold omitted -> defaults to 1n (token ownership, exact balance hidden)
       verifierDomain,
       challenge: challengeA,
       ttlSec: 900,
@@ -254,7 +259,7 @@ async function main() {
       },
     );
     console.log(
-      `[1/3 HIDDEN ASSET] Verified live unspent WSOL ownership (>= ${verifiedA.provenThreshold} lamport; 22 SOL total hidden, dust griefing defeated, ${verifiedA.uniqueNullifiers.length} padded nullifiers)`,
+      `[1/3 TOKEN OWNERSHIP · MOCK] Verified unspent WSOL ownership against mock GlobalRootHistory (>= ${verifiedA.provenThreshold} lamport; 22 SOL total hidden, dust griefing defeated, ${verifiedA.uniqueNullifiers.length} padded nullifiers)`,
     );
 
     // -------------------------------------------------------------------------
@@ -290,7 +295,7 @@ async function main() {
       },
     );
     console.log(
-      `[2/3 THRESHOLD]    Verified live unspent >= ${Number(verifiedB.provenThreshold) / 1e9} SOL across ${verifiedB.subProofCount} sub-proofs (${verifiedB.uniqueNullifiers.length} nullifiers; 22 SOL exact total hidden; ${BALANCE_PROOF_HTTP_HEADER} = ${headerB.length} B)`,
+      `[2/3 THRESHOLD · MOCK]       Verified unspent >= ${Number(verifiedB.provenThreshold) / 1e9} SOL across ${verifiedB.subProofCount} sub-proofs against mock state (${verifiedB.uniqueNullifiers.length} nullifiers; 22 SOL exact total hidden; ${BALANCE_PROOF_HTTP_HEADER} = ${headerB.length} B)`,
     );
 
     // -------------------------------------------------------------------------
@@ -336,7 +341,7 @@ async function main() {
       0,
     );
     console.log(
-      `[3/3 PORTFOLIO]    Verified ${verifiedC.claims.length} assets (>= 20 SOL + >= 10,000 USDC; exact 22 SOL & 12,500 USDC hidden) in ${portfolioRpcBatches} batched RPC call (${totalPortfolioNullifiers} disjoint nullifiers)`,
+      `[3/3 PORTFOLIO · MOCK]       Verified ${verifiedC.claims.length} assets (>= 20 SOL + >= 10,000 USDC; exact 22 SOL & 12,500 USDC hidden) in ${portfolioRpcBatches} batched mock account callback (${totalPortfolioNullifiers} disjoint nullifiers)`,
     );
 
     // Real Solana 0-byte program-owned spent NullifierPDA immediately fails with NOTE_SPENT
