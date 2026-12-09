@@ -1,8 +1,8 @@
 /**
- * Audren v2 Example — Portable Bearer Notes with PQ-Symmetric Memos (`audren-bearer/v2`, `audb1...`)
+ * Audren Example — Portable Bearer Notes with PQ-Symmetric Memos (`audren-bearer/v2`, `audb1...`)
  * using `@audren-xyz/sdk` + `@audren-xyz/sdk/prover` (WASM BLS12-381).
  *
- * Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+ * Hash-based note ownership, hybrid post-quantum confidentiality for
  * supported recipient memos, and classical BLS12-381 spend soundness.
  *
  * Demonstrates the complete zero-on-chain-change private bearer claim link lifecycle offline:

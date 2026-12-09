@@ -1,7 +1,7 @@
-//! Audren v2 Example — Mode 1 Selective Disclosure, Mode 2 Read-Only FullViewingKey Audit,
+//! Audren Example — Mode 1 Selective Disclosure, Mode 2 Read-Only FullViewingKey Audit,
 //! and Mode 3 Live Zero-Knowledge Proof of Holdings & Threshold Proofs (`audren-balance-proof/v2`).
 //!
-//! Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+//! Hash-based note ownership, hybrid post-quantum confidentiality for
 //! supported recipient memos, and classical BLS12-381 spend soundness.
 //!
 //! Privacy boundary for Mode 3:
@@ -160,7 +160,7 @@ fn main() {
     let nf_fr = compute_real_nullifier(treasury_nk_fr, bundle_leaf_fr, 0);
     let nf_be = fr_to_be_bytes(&nf_fr);
 
-    println!("=== Audren v2 Institutional Audit, Selective Disclosure & Mode 3 Holdings Proof ===");
+    println!("=== Audren Institutional Audit, Selective Disclosure & Mode 3 Holdings Proof ===");
     println!(
         "Mode 2 FVK (read-only): nk={}... (0 spend capability)",
         &to_hex(&fvk.nk)[..16]

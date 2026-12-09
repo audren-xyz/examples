@@ -1,6 +1,6 @@
-//! Audren v2 Offline Solana Transaction v1 (`0x81`) Zero-Crank Shielded Deposit Wire Builder (Rust SDK — `audren-client`).
+//! Audren Offline Solana Transaction v1 (`0x81`) Zero-Crank Shielded Deposit Wire Builder (Rust SDK — `audren-client`).
 //!
-//! Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+//! Hash-based note ownership, hybrid post-quantum confidentiality for
 //! supported recipient memos, and classical BLS12-381 spend soundness.
 //!
 //! Compiles and signs a canonical Solana Transaction v1 (`0x81`, `4,096 B`, inline `TransactionConfig`)

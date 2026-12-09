@@ -1,8 +1,8 @@
 /**
- * Audren v2 Example — Mode 3 Live Zero-Knowledge Proof of Holdings & Threshold Proofs
+ * Audren Example — Mode 3 Live Zero-Knowledge Proof of Holdings & Threshold Proofs
  * (`audren-balance-proof/v2`, BLS12-381 Groth16).
  *
- * Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+ * Hash-based note ownership, hybrid post-quantum confidentiality for
  * supported recipient memos, and classical BLS12-381 spend soundness.
  *
  * Demonstrates ALL THREE privacy-preserving holdings primitives:
@@ -190,7 +190,7 @@ async function main() {
     return;
   }
 
-  console.log('=== Audren v2 Mode 3: BLS12-381 ZK Proof of Holdings & Threshold Proofs (Offline Mock Fixture) ===');
+  console.log('=== Audren Mode 3: BLS12-381 ZK Proof of Holdings & Threshold Proofs (Offline Mock Fixture) ===');
 
   // OFFLINE DEMO SEED ONLY: production wallets MUST use crypto.getRandomValues(new Uint8Array(32)).
   const seed = new Uint8Array(32).fill(0x55);

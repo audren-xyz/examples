@@ -1,7 +1,7 @@
 /**
- * Audren v2 Example — Private Kamino Lending & Yield Vaults via `ExecViaEscrow` (`Tag 0x15`).
+ * Audren Example — Private Kamino Lending & Yield Vaults via `ExecViaEscrow` (`Tag 0x15`).
  *
- * Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+ * Hash-based note ownership, hybrid post-quantum confidentiality for
  * supported recipient memos, and classical BLS12-381 spend soundness.
  *
  * Demonstrates building and verifying `ExecViaEscrow` (`0x15`) instructions through `@audren-xyz/sdk`
@@ -429,7 +429,7 @@ const vaultWithdraw = buildAndVerifyExecFlow({
   ephFillByte: 0x27,
 });
 
-console.log('Audren v2 Private Kamino Lending & Yield Vault ExecViaEscrow (Tag 0x15) verified:');
+console.log('Audren Private Kamino Lending & Yield Vault ExecViaEscrow (Tag 0x15) verified:');
 console.log({
   audrenProgramId: AUDREN_PROGRAM_ID,
   rootsPda,

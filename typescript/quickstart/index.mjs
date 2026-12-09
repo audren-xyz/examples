@@ -1,7 +1,7 @@
 /**
- * Audren v2 Canonical 6-Building-Block Quickstart (TypeScript SDK — `@audren-xyz/sdk` + `@audren-xyz/sdk/prover` WASM).
+ * Audren Canonical 6-Building-Block Quickstart (TypeScript SDK — `@audren-xyz/sdk` + `@audren-xyz/sdk/prover` WASM).
  *
- * Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+ * Hash-based note ownership, hybrid post-quantum confidentiality for
  * supported recipient memos, and classical BLS12-381 spend soundness.
  *
  * Runs completely offline (zero RPC required) against `spec/test-vectors.json` and emits
@@ -198,7 +198,7 @@ console.log(`  Nullifier PDA : ${nfPda}`);
 console.log(`  Unwrap PDA    : ${unwrapPda}`);
 console.log(`  CompactStore  : initialized (pool_id=${store.poolId}, indexer=none)`);
 
-// 4. BLS12-381 GROTH16 WASM PROVER & V2 INSTRUCTIONS (0x10..=0x19)
+// 4. BLS12-381 GROTH16 WASM PROVER & INSTRUCTIONS (0x10..=0x19)
 const memos2 = new Uint8Array(MEMO_ENTRY_WIRE_LEN * 2);
 memos2.set(xwMemo.memoEntry, 0);
 memos2.set(selfMemoEntry, MEMO_ENTRY_WIRE_LEN);

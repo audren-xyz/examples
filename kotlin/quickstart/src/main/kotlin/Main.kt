@@ -3,8 +3,8 @@ import org.json.JSONObject
 import xyz.audren.sdk.*
 import java.io.File
 
-// Audren v2 Canonical 6-Building-Block Quickstart (Kotlin SDK — xyz.audren.sdk).
-// Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+// Audren Canonical 6-Building-Block Quickstart (Kotlin SDK — xyz.audren.sdk).
+// Hash-based note ownership, hybrid post-quantum confidentiality for
 // supported recipient memos, and classical BLS12-381 spend soundness.
 
 private fun hexToBytes(hex: String): ByteArray =
@@ -151,7 +151,7 @@ fun main() {
     println("  Unwrap PDA    : $unwrapPda")
     println("  CompactStore  : initialized (pool_id=$poolId, indexer=none)")
 
-    // 4. BLS12-381 GROTH16 PROVER & V2 INSTRUCTIONS (0x10..=0x19)
+    // 4. BLS12-381 GROTH16 PROVER & INSTRUCTIONS (0x10..=0x19)
     val ctxJson = v.getJSONObject("context_and_instructions")
     val posJson = v.getJSONObject("poseidon2")
     val memos2 = xwMemo.memoEntry + selfMemoEntry

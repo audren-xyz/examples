@@ -1,7 +1,7 @@
 /**
- * Audren v2 Example — Zero-Indexer Ordinary Solana RPC `CompactWalletStore` & `GlobalRootHistory` Scanner (`@audren-xyz/sdk`).
+ * Audren Example — Zero-Indexer Ordinary Solana RPC `CompactWalletStore` & `GlobalRootHistory` Scanner (`@audren-xyz/sdk`).
  *
- * Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+ * Hash-based note ownership, hybrid post-quantum confidentiality for
  * supported recipient memos, and classical BLS12-381 spend soundness.
  *
  * Syncs `PoolState`, `TreeState` (`4,816 B` unified `H = 26` Redundant Binary Forest),
@@ -123,7 +123,7 @@ async function main() {
 
   const pool = await fetchPoolState(rpcUrl, 0, AUDREN_PROGRAM_ID, { commitment: 'confirmed' });
   if (!pool) {
-    console.error('Audren v2 Pool #0 is not initialized on this RPC cluster.');
+    console.error('Pool #0 is not initialized on this RPC cluster.');
     process.exit(1);
   }
 
@@ -145,7 +145,7 @@ async function main() {
   const tree = syncRes.treeHeader;
   const history = syncRes.rootHistory;
 
-  console.log('=== Audren v2 Pool #0 Ordinary-RPC Sync (Zero Indexer, Zero Cranks; BLS12-381 + X-Wing) ===');
+  console.log('=== Pool #0 Ordinary-RPC Sync (Zero Indexer, Zero Cranks; BLS12-381 + X-Wing) ===');
   console.log({
     programId: AUDREN_PROGRAM_ID,
     protocolVersion: pool.version,

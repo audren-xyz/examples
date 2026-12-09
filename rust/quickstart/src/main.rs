@@ -1,6 +1,6 @@
-//! Audren v2 Canonical 6-Building-Block Quickstart (Rust SDK — `audren-client`).
+//! Audren Canonical 6-Building-Block Quickstart (Rust SDK — `audren-client`).
 //!
-//! Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+//! Hash-based note ownership, hybrid post-quantum confidentiality for
 //! supported recipient memos, and classical BLS12-381 spend soundness.
 //!
 //! Runs completely offline (zero RPC required) against `spec/test-vectors.json` and emits
@@ -237,7 +237,7 @@ fn main() {
     println!("  Unwrap PDA    : {unwrap_pda}");
     println!("  CompactStore  : initialized (pool_id={}, indexer=none)", store.pool_id);
 
-    // 4. BLS12-381 GROTH16 PROVER & V2 INSTRUCTIONS (0x10..=0x19)
+    // 4. BLS12-381 GROTH16 PROVER & INSTRUCTIONS (0x10..=0x19)
     let memos_2 = [&xw_memo.memo_entry[..], &self_memo_entry[..]].concat();
     let ctx_priv = try_compute_transact_ctx_hash(
         &program_id,

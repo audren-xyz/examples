@@ -1,8 +1,8 @@
 /**
- * Audren v2 Example — Plug-and-Play Multi-Aggregator Private Swap Planning (`ExecViaEscrow`, Tag `0x15`)
+ * Audren Example — Plug-and-Play Multi-Aggregator Private Swap Planning (`ExecViaEscrow`, Tag `0x15`)
  * using `@audren-xyz/sdk`'s `AudrenSwapRouter`.
  *
- * Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+ * Hash-based note ownership, hybrid post-quantum confidentiality for
  * supported recipient memos, and classical BLS12-381 spend soundness.
  *
  * Abstracts Jupiter, DFlow, OKX (WebCrypto HMAC-SHA256), Titan, Bedrock, bloXroute, and custom adapters

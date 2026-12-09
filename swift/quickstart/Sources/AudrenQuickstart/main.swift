@@ -1,8 +1,8 @@
 import Foundation
 import AudrenSDK
 
-// Audren v2 Canonical 6-Building-Block Quickstart (Swift SDK — AudrenSDK).
-// Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+// Audren Canonical 6-Building-Block Quickstart (Swift SDK — AudrenSDK).
+// Hash-based note ownership, hybrid post-quantum confidentiality for
 // supported recipient memos, and classical BLS12-381 spend soundness.
 
 private struct KeyVector: Decodable {
@@ -279,7 +279,7 @@ print("  Nullifier PDA : \(nfPda)")
 print("  Unwrap PDA    : \(unwrapPda)")
 print("  CompactStore  : initialized (pool_id=\(poolId), indexer=none)")
 
-// 4. BLS12-381 GROTH16 PROVER & V2 INSTRUCTIONS (0x10..=0x19)
+// 4. BLS12-381 GROTH16 PROVER & INSTRUCTIONS (0x10..=0x19)
 let memos2 = xwMemo.memoEntry + selfMemoEntry
 let ctxPriv = try computeTransactCtxHashFfi(params: FfiTransactCtxHashParams(
     programId: pid,

@@ -1,8 +1,8 @@
 /**
- * Audren v2 Example — Private Merchant Checkout, Hybrid PQ X-Wing Recipient Memos,
+ * Audren Example — Private Merchant Checkout, Hybrid PQ X-Wing Recipient Memos,
  * Encrypted 14 B Payment Memos (`payment_id`) & Mode 1 vs. Mode 2 Privacy Boundary.
  *
- * Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+ * Hash-based note ownership, hybrid post-quantum confidentiality for
  * supported recipient memos, and classical BLS12-381 spend soundness.
  *
  * Demonstrates how any merchant, payroll system, or P2P wallet reconciles private payments
@@ -219,7 +219,7 @@ function buildSyntheticOnChainState({ poolId, bundleLeafFr, bundleLeafBe, memo10
 }
 
 function main() {
-  console.log('=== Audren v2 Private Merchant Checkout & Hybrid PQ X-Wing Payment Memo Example ===');
+  console.log('=== Audren Private Merchant Checkout & Hybrid PQ X-Wing Payment Memo Example ===');
 
   // OFFLINE DEMO SEEDS ONLY: production wallets MUST use crypto.getRandomValues(new Uint8Array(32)).
   const merchantSeed = new Uint8Array(32).fill(0x21);
