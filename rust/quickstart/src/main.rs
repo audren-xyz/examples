@@ -1,4 +1,7 @@
-//! Audren v1 Canonical 6-Building-Block Quickstart (Rust SDK — `audren-client`).
+//! Audren v2 Canonical 6-Building-Block Quickstart (Rust SDK — `audren-client`).
+//!
+//! Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+//! supported recipient memos, and classical BLS12-381 spend soundness.
 //!
 //! Runs completely offline (zero RPC required) against `spec/test-vectors.json` and emits
 //! 100% byte-for-byte identical canonical stdout across Rust, TypeScript, Swift, and Kotlin.
@@ -6,43 +9,42 @@
 use std::path::PathBuf;
 use std::str::FromStr;
 
-use ark_bn254::Fr;
 use audren_client::{
     audren_circuits::{
-        joinsplit::{JoinSplit4AryCircuit, JoinSplitInputWitness, JoinSplitOutputWitness},
-        merkle::{
-            build_historical_witness_4ary, compute_subtree_256_root, compute_super_root_4ary,
-            zero_hashes_4ary, MerklePath4Ary,
-        },
-        note::{derive_asset_id, derive_stealth_owner},
-        poseidon::{fr_from_be_bytes_strict, fr_to_be_bytes, poseidon4},
+        decode_joinsplit_witness_bytes,
+        poseidon::fr_to_be_bytes,
     },
     audren_core::{
-        instruction::{ASSET_MODE_PRIVATE, ASSET_MODE_PUBLIC, VK_ID_DEFAULT},
-        layout::{MEMO_CT_LEN, MEMO_ENTRY_WIRE_LEN, MEMO_PAYMENT_ID_LEN},
-        AUDREN_PROGRAM_ID, CLASSIC_TOKEN_PROGRAM_ID, DEFAULT_ROOT_EPOCH_INTERVAL, NUM_LANES,
-        PROTOCOL_VERSION, ROOT_RING_EPOCH, WSOL_MINT,
+        instruction::{
+            ASSET_MODE_PRIVATE, ASSET_MODE_PUBLIC, OPEN_PAGE_KIND_MEMO, VK_ID_DEFAULT,
+        },
+        layout::MEMO_ENTRY_WIRE_LEN,
+        AUDREN_PROGRAM_ID, CLASSIC_TOKEN_PROGRAM_ID, PROTOCOL_VERSION, ROOT_RING_EPOCH,
+        WSOL_MINT, XWING_CT_LEN,
     },
     balance_proof::{
-        decode_balance_proof_header, encode_balance_proof_header,
-        verify_threshold_balance_proof_on_chain, BalanceProofVerifyExpectation,
+        decode_balance_proof_header, derive_balance_proof_rpc_accounts,
+        derive_gateway_holdings_challenge, encode_balance_proof_header,
+        verify_threshold_balance_proof_crypto, BalanceProofVerifyExpectation,
     },
     instructions::{
-        build_deposit, build_init_root_history, build_transact, compute_exec_ctx_hash,
-        compute_transact_ctx_hash, AudrenAccountMeta,
+        compute_soundness_canary_ctx, try_build_archive_root, try_build_deposit,
+        try_build_open_page, try_build_register_kem_key, try_build_transact,
+        try_compute_transact_ctx_hash, DepositParams, TransactParams, TransactPublicOutflow,
     },
     keys::{
-        encrypt_note_memo_with_payment_id, prepare_dynamic_note_memo,
-        try_decrypt_and_verify_memo_entry, AudrenAddress, AudrenKeys, SelectiveDisclosureProof,
+        decode_payment_id_utf8, encode_payment_id, encrypt_note_memo_derand,
+        try_decrypt_memo_entry, AudrenAddress, AudrenFullAddress, AudrenKeys,
+        SelectiveDisclosureProof,
     },
     pda::{
-        derive_ata, derive_escrow_pda, derive_guardian_pda, derive_lane_pda, derive_nullifier_pda,
-        derive_pool_pda, derive_roots_pda, derive_unwrap_pda, derive_vault_auth_pda,
-        derive_vault_guard_pda,
+        derive_ata, derive_escrow_pda, derive_guardian_pda, derive_kem_key_registry_pda,
+        derive_nullifier_pda, derive_pool_pda, derive_rent_vault_pda,
+        derive_root_checkpoint_pda, derive_roots_pda, derive_tree_pda, derive_unwrap_pda,
+        derive_vault_auth_pda, derive_vault_guard_pda,
     },
     prover::AudrenProver,
     router::{DEFAULT_GATEWAY_URL, JUPITER_CPI_EXCLUDED_DEXES},
-    scanner::{decode_global_root_history, decode_pool_state},
     store::CompactWalletStore,
 };
 use solana_address::Address;
@@ -88,114 +90,128 @@ fn find_vectors_path() -> PathBuf {
 fn main() {
     let raw = std::fs::read_to_string(find_vectors_path()).expect("read spec/test-vectors.json");
     let v: serde_json::Value = serde_json::from_str(&raw).expect("parse JSON");
+    assert_eq!(v["schema"].as_str().unwrap(), "audren-test-vectors/v2");
 
     let program_id = Address::new_from_array(AUDREN_PROGRAM_ID);
     let token_prog = Address::new_from_array(CLASSIC_TOKEN_PROGRAM_ID);
     let wsol_mint = Address::new_from_array(WSOL_MINT);
+    let usdc_mint = Address::from_str(USDC_MINT_B58).unwrap();
     let pool_id = 0u32;
 
-    // 1. KEYS & COMPLIANCE (TEST VECTOR ONLY: never use deterministic seeds in production; use OsRng)
+    // 1. KEYS, DUAL ADDRESSES (aud1 / audpq1) & COMPLIANCE
+    // TEST VECTOR ONLY: never use deterministic seeds in production; use OsRng.
     let alice_seed = decode_hex_arr::<32>(v["alice"]["seed_hex"].as_str().unwrap());
     let bob_seed = decode_hex_arr::<32>(v["bob"]["seed_hex"].as_str().unwrap());
-    let alice = AudrenKeys::from_seed(&alice_seed);
-    let alice_sub1 = AudrenKeys::from_seed_subaccount(&alice_seed, 1);
-    let bob = AudrenKeys::from_seed(&bob_seed);
-    let sess0 = AudrenKeys::derive_defi_session_keypair(&alice_seed, 0);
-    let sess3 = AudrenKeys::derive_defi_session_keypair(&alice_seed, 3);
+    let alice = AudrenKeys::from_seed(&alice_seed).expect("alice keys");
+    let alice_sub1 = AudrenKeys::derive_subaccount(&alice_seed, 1).expect("alice sub1");
+    let bob = AudrenKeys::from_seed(&bob_seed).expect("bob keys");
+    let sess0 = alice
+        .derive_defi_session_keypair("kamino", 0)
+        .expect("defi session 0");
     let sess0_addr = Address::new_from_array(sess0.pubkey);
-    let sess3_addr = Address::new_from_array(sess3.pubkey);
-    let fvk = alice.full_viewing_key();
-    let alice_addr_str = alice.address().encode().expect("encode valid aud1 address");
-    let parsed = AudrenAddress::decode(&alice_addr_str).unwrap();
-    assert_eq!(parsed.spend_pk, fr_to_be_bytes(&alice.spend_pk));
-    assert_eq!(alice_addr_str, v["alice"]["address"].as_str().unwrap());
-    let alice_sub1_addr_str = alice_sub1
-        .address()
-        .encode()
-        .expect("encode valid subaccount aud1 address");
+    let alice_fvk = alice.full_viewing_key();
+    let bob_fvk = bob.full_viewing_key();
+
+    let alice_short = alice.address().encode().expect("encode aud1");
+    let alice_full = alice.full_address().encode().expect("encode audpq1");
+    let alice_sub1_short = alice_sub1.address().encode().expect("encode sub1 aud1");
+    assert_eq!(alice_short, v["alice"]["short_address"].as_str().unwrap());
+    assert_eq!(alice_full, v["alice"]["full_address"].as_str().unwrap());
+    let parsed_short = AudrenAddress::decode(&alice_short).unwrap();
+    let parsed_full = AudrenFullAddress::decode(&alice_full).unwrap();
+    assert_eq!(parsed_short.spend_pk, alice.spend_pk);
+    assert_eq!(parsed_full.xwing_pk, alice.xwing_pk);
     assert_eq!(
-        alice_sub1_addr_str,
-        v["alice_sub1"]["address"].as_str().unwrap()
-    );
-    assert_eq!(
-        to_hex(&fr_to_be_bytes(&alice_sub1.spend_pk)),
-        v["alice_sub1"]["spend_pk_hex"].as_str().unwrap()
+        sess0_addr.to_string(),
+        v["alice_defi_session_0"]["pubkey_b58"].as_str().unwrap()
     );
 
     println!("[1/6 KEYS]");
     println!("  Program ID    : {program_id} (v{PROTOCOL_VERSION})");
-    println!("  Alice aud1    : {alice_addr_str}");
-    println!("  Subaccount #1 : {alice_sub1_addr_str}");
+    println!("  Alice aud1    : {alice_short}");
+    println!(
+        "  Alice audpq1  : {}... ({} chars, X-Wing 1,216 B)",
+        &alice_full[..24],
+        alice_full.len()
+    );
+    println!("  Subaccount #1 : {alice_sub1_short}");
     println!("  DeFi Session 0: {sess0_addr}");
-    println!("  FVK nk        : {}", to_hex(&fvk.nk));
+    println!("  FVK nk        : {}", to_hex(&alice_fvk.nk));
 
-    // 2. PDAs & ZERO-COPY LAYOUTS
+    // 2. CANONICAL audren_pq1_* PDAs
     let (pool_pda, _) = derive_pool_pda(&program_id, pool_id);
     let (roots_pda, _) = derive_roots_pda(&program_id, pool_id);
+    let (tree_pda, _) = derive_tree_pda(&program_id, pool_id);
+    let (rent_vault_pda, _) = derive_rent_vault_pda(&program_id, pool_id);
     let (vault_auth_pda, _) = derive_vault_auth_pda(&program_id, pool_id);
-    let (lane2_pda, _) = derive_lane_pda(&program_id, pool_id, 2);
     let (escrow5_pda, _) = derive_escrow_pda(&program_id, pool_id, 5);
     let (guardian_pda, _) = derive_guardian_pda(&program_id, pool_id);
     let (wsol_guard_pda, _) = derive_vault_guard_pda(&program_id, pool_id, &wsol_mint);
-    assert_eq!(
-        roots_pda.to_string(),
-        v["pdas"]["roots"]["address"].as_str().unwrap()
-    );
-    assert_eq!(
-        guardian_pda.to_string(),
-        v["pdas"]["guardian"]["address"].as_str().unwrap()
-    );
-    assert_eq!(
-        wsol_guard_pda.to_string(),
-        v["pdas"]["vault_guard_wsol"]["address"].as_str().unwrap()
-    );
-    let pool_state = decode_pool_state(&decode_hex(v["pool_state"]["raw_hex"].as_str().unwrap()))
-        .expect("decode PoolState");
-    let roots = decode_global_root_history(&decode_hex(
-        v["root_history"]["raw_hex"].as_str().unwrap(),
-    ))
-    .expect("decode GlobalRootHistory");
+    let bob_kem_hash = decode_hex_arr::<32>(v["pdas"]["kem_key_hash_hex"].as_str().unwrap());
+    let (kem_reg_pda, _) = derive_kem_key_registry_pda(&program_id, &bob_kem_hash);
+    let cp_a_global = decode_hex_arr::<48>(v["pdas"]["checkpoint_a_global_hex"].as_str().unwrap());
+    let cp_sha256 = decode_hex_arr::<32>(v["pdas"]["checkpoint_sha256_root_hex"].as_str().unwrap());
+    let (checkpoint_pda, _) =
+        derive_root_checkpoint_pda(&program_id, pool_id, VK_ID_DEFAULT, &cp_a_global, &cp_sha256);
+
+    assert_eq!(pool_pda.to_string(), v["pdas"]["pool"]["address"].as_str().unwrap());
+    assert_eq!(roots_pda.to_string(), v["pdas"]["roots"]["address"].as_str().unwrap());
+    assert_eq!(tree_pda.to_string(), v["pdas"]["tree"]["address"].as_str().unwrap());
+    assert_eq!(rent_vault_pda.to_string(), v["pdas"]["rent_vault"]["address"].as_str().unwrap());
+    assert_eq!(vault_auth_pda.to_string(), v["pdas"]["vault_auth"]["address"].as_str().unwrap());
+    assert_eq!(escrow5_pda.to_string(), v["pdas"]["escrow"]["address"].as_str().unwrap());
+    assert_eq!(guardian_pda.to_string(), v["pdas"]["guardian"]["address"].as_str().unwrap());
+    assert_eq!(wsol_guard_pda.to_string(), v["pdas"]["vault_guard_wsol"]["address"].as_str().unwrap());
+    assert_eq!(kem_reg_pda.to_string(), v["pdas"]["kem_key_registry"]["address"].as_str().unwrap());
+    assert_eq!(checkpoint_pda.to_string(), v["pdas"]["root_checkpoint"]["address"].as_str().unwrap());
 
     println!("[2/6 PDAs & LAYOUTS]");
-    println!(
-        "  Pool #0 PDA   : {pool_pda} (active_lanes={}, root_epoch_interval={})",
-        pool_state.active_lanes, pool_state.root_epoch_interval
-    );
-    println!(
-        "  Roots PDA     : {roots_pda} (slot_cursor={}, epoch_cursor={}, lane2_leaves={}, super_root={})",
-        roots.slot_cursor,
-        roots.epoch_cursor,
-        roots.stable_lane_counts[2],
-        to_hex(&roots.stable_super_root)
-    );
+    println!("  Pool #0 PDA   : {pool_pda}");
+    println!("  Roots PDA     : {roots_pda}");
+    println!("  Tree PDA      : {tree_pda}");
+    println!("  RentVault PDA : {rent_vault_pda}");
     println!("  Vault Auth    : {vault_auth_pda}");
-    println!("  Lane #2 PDA   : {lane2_pda}");
     println!("  Escrow #5 PDA : {escrow5_pda}");
     println!("  Guardian PDA  : {guardian_pda}");
     println!("  WSOL Guard PDA: {wsol_guard_pda}");
+    println!("  KEM Registry  : {kem_reg_pda}");
+    println!("  RootCheckpoint: {checkpoint_pda}");
 
-    // 3. MEMOS & ZERO-INDEXER COMPACT STORE
-    let eph_sec = decode_hex_arr::<32>(v["memo"]["eph_secret_hex"].as_str().unwrap());
-    let amount = v["memo"]["amount"].as_u64().unwrap();
-    let mint_bytes = decode_hex_arr::<32>(v["memo"]["mint_hex"].as_str().unwrap());
-    let payment_id =
-        decode_hex_arr::<MEMO_PAYMENT_ID_LEN>(v["memo"]["payment_id_hex"].as_str().unwrap());
-    let (tweak, blinding, memo_106) =
-        encrypt_note_memo_with_payment_id(&alice.view_pk, eph_sec, amount, &mint_bytes, payment_id)
-            .expect("valid recipient view_pk");
-    assert_eq!(to_hex(&memo_106), v["memo"]["memo_106_hex"].as_str().unwrap());
-    let stealth = derive_stealth_owner(alice.spend_pk, tweak);
-    let wsol_asset = derive_asset_id(&WSOL_MINT);
-    let cm_be = decode_hex_arr::<32>(v["memo"]["commitment_hex"].as_str().unwrap());
-    let cm_fr = fr_from_be_bytes_strict(&cm_be).unwrap();
+    // 3. HYBRID PQ X-WING MEMOS, SELF MEMOS & ZERO-INDEXER COMPACT STORE
+    let eseed = decode_hex_arr::<64>(v["xwing_memos"]["kem_eseed_hex"].as_str().unwrap());
+    let payment_id = encode_payment_id("INV-2026-V2").unwrap();
+    let xw_memo = encrypt_note_memo_derand(
+        &bob.full_address(),
+        2_500_000,
+        &WSOL_MINT,
+        &payment_id,
+        &eseed,
+    )
+    .expect("X-Wing memo encrypt");
+    assert_eq!(
+        to_hex(&xw_memo.memo_entry),
+        v["xwing_memos"]["xwing_memo_entry_hex"].as_str().unwrap()
+    );
+    assert_eq!(
+        to_hex(&xw_memo.kem_ct),
+        v["xwing_memos"]["kem_ct_hex"].as_str().unwrap()
+    );
+    let dec_xw = try_decrypt_memo_entry(
+        &bob_fvk,
+        &xw_memo.memo_entry,
+        Some(&xw_memo.kem_ct),
+        false,
+        false,
+    )
+    .expect("Bob FVK X-Wing decrypt");
+    assert_eq!(dec_xw.amount, 2_500_000);
+    assert_eq!(decode_payment_id_utf8(&dec_xw.payment_id).as_deref(), Some("INV-2026-V2"));
 
-    let vt = [memo_106[0], memo_106[1]];
-    let epk: [u8; 32] = memo_106[2..34].try_into().unwrap();
-    let ct: [u8; MEMO_CT_LEN] = memo_106[34..MEMO_ENTRY_WIRE_LEN].try_into().unwrap();
-    let dec = try_decrypt_and_verify_memo_entry(&fvk, vt, &epk, &ct, &cm_be)
-        .expect("FVK memo decrypt + Poseidon commitment check");
-    assert_eq!(dec.amount, amount);
-    assert_eq!(dec.payment_id, payment_id);
+    let self_memo_entry =
+        decode_hex_arr::<MEMO_ENTRY_WIRE_LEN>(v["xwing_memos"]["self_memo_entry_hex"].as_str().unwrap());
+    let dec_self = try_decrypt_memo_entry(&alice_fvk, &self_memo_entry, None, false, false)
+        .expect("Alice FVK self-memo decrypt");
+    assert_eq!(dec_self.amount, 750_000);
 
     let nf_sample = decode_hex_arr::<32>(v["pdas"]["nullifier_hex"].as_str().unwrap());
     let (nf_pda, _) = derive_nullifier_pda(&program_id, pool_id, &nf_sample);
@@ -203,311 +219,285 @@ fn main() {
     let store = CompactWalletStore::new(pool_id, 0);
     assert_eq!(store.pool_id, 0);
 
-    println!("[3/6 MEMOS & COMPACT STORE]");
+    println!("[3/6 X-WING MEMOS & COMPACT STORE]");
     println!(
-        "  Memo (106 B)  : {}... -> decrypted {} lamports (payment_id={}, Poseidon verified)",
-        &to_hex(&memo_106)[..16],
-        dec.amount,
-        to_hex(&dec.payment_id),
+        "  X-Wing Memo   : {}... ({} B + {} B KEM) -> decrypted {} lamports (INV-2026-V2)",
+        &to_hex(&xw_memo.memo_entry)[..16],
+        MEMO_ENTRY_WIRE_LEN,
+        XWING_CT_LEN,
+        dec_xw.amount
+    );
+    println!(
+        "  Self Memo     : {}... ({} B, 0 KEM) -> decrypted {} lamports",
+        &to_hex(&self_memo_entry)[..16],
+        MEMO_ENTRY_WIRE_LEN,
+        dec_self.amount
     );
     println!("  Nullifier PDA : {nf_pda}");
     println!("  Unwrap PDA    : {unwrap_pda}");
-    println!(
-        "  CompactStore  : initialized (pool_id={}, indexer=none)",
-        store.pool_id
-    );
+    println!("  CompactStore  : initialized (pool_id={}, indexer=none)", store.pool_id);
 
-    // 4. BN254 GROTH16 PROVER & INSTRUCTIONS
-    let ctx_priv = compute_transact_ctx_hash(
+    // 4. BLS12-381 GROTH16 PROVER & V2 INSTRUCTIONS (0x10..=0x19)
+    let memos_2 = [&xw_memo.memo_entry[..], &self_memo_entry[..]].concat();
+    let ctx_priv = try_compute_transact_ctx_hash(
         &program_id,
         pool_id,
         VK_ID_DEFAULT,
-        2,
-        0b111,
+        0b011,
+        0b001,
         ASSET_MODE_PRIVATE,
         false,
-        None,
-        None,
+        &[0u8; 32],
+        &[0u8; 32],
         &[0u8; 32],
         0,
         0,
-        &memo_106,
-    );
+        &memos_2,
+    )
+    .expect("private ctx_hash");
     assert_eq!(
         to_hex(&fr_to_be_bytes(&ctx_priv)),
-        v["ctx_hashes"]["transact_private_ctx_hash_hex"]
-            .as_str()
-            .unwrap()
+        v["context_and_instructions"]["transact_private_ctx_hex"].as_str().unwrap()
     );
 
-    let ctx_wsol = compute_transact_ctx_hash(
+    let wsol_asset = decode_hex_arr::<32>(v["poseidon2"]["asset_id_wsol_hex"].as_str().unwrap());
+    let ctx_pub = try_compute_transact_ctx_hash(
         &program_id,
         pool_id,
         VK_ID_DEFAULT,
-        2,
+        0,
         0,
         ASSET_MODE_PUBLIC,
         true,
-        Some(&sess0_addr),
-        Some(&sess3_addr),
-        &fr_to_be_bytes(&wsol_asset),
-        1_000_000_000,
-        5_000_000,
+        &[0x77u8; 32],
+        &[0x88u8; 32],
+        &wsol_asset,
+        900_000,
+        10_000,
         &[],
-    );
+    )
+    .expect("public ctx_hash");
     assert_eq!(
-        to_hex(&fr_to_be_bytes(&ctx_wsol)),
-        v["ctx_hashes"]["transact_wsol_unwrap_ctx_hash_hex"]
-            .as_str()
-            .unwrap()
+        to_hex(&fr_to_be_bytes(&ctx_pub)),
+        v["context_and_instructions"]["transact_public_ctx_hex"].as_str().unwrap()
     );
 
-    let usdc_mint = Address::from_str(USDC_MINT_B58).unwrap();
-    let usdc_asset = derive_asset_id(&usdc_mint.to_bytes());
-    let dyn_eph = decode_hex_arr::<32>(v["memo"]["dyn_eph_secret_hex"].as_str().unwrap());
-    let (_, _, dyn_head, dyn_mask) =
-        prepare_dynamic_note_memo(&bob.view_pk, dyn_eph).expect("valid bob view_pk");
-    let ctx_exec = compute_exec_ctx_hash(
-        &program_id,
-        pool_id,
-        VK_ID_DEFAULT,
-        1,
-        3,
-        0b01,
-        true,
-        &fr_to_be_bytes(&usdc_asset),
-        50_000_000,
-        2_000_000,
-        Some(&sess3_addr),
-        &fr_to_be_bytes(&wsol_asset),
-        400_000_000,
-        &Address::new_from_array([0x77u8; 32]),
-        &[
-            AudrenAccountMeta::writable(Address::new_from_array([0x88u8; 32]), false),
-            AudrenAccountMeta::readonly(Address::new_from_array([0x99u8; 32]), false),
-        ],
-        &[],
-        &fr_to_be_bytes(&stealth),
-        &fr_to_be_bytes(&blinding),
-        &dyn_head,
-        &dyn_mask,
-        &[1, 2, 3, 4],
-        &memo_106,
-    );
+    let canary_ctx = compute_soundness_canary_ctx(&program_id, pool_id, VK_ID_DEFAULT);
     assert_eq!(
-        to_hex(&fr_to_be_bytes(&ctx_exec)),
-        v["ctx_hashes"]["exec_fee_on_output_ctx_hash_hex"]
-            .as_str()
-            .unwrap()
+        to_hex(&canary_ctx),
+        v["context_and_instructions"]["canary_ctx_hex"].as_str().unwrap()
     );
 
-    // Real 192-byte BN254 Groth16 proof verified byte-for-byte against spec/test-vectors.json
-    let leaves = [
-        Fr::from(0u64),
-        Fr::from(0u64),
-        Fr::from(0u64),
-        Fr::from(0u64),
-        Fr::from(0u64),
-        cm_fr,
-    ];
-    let zh = zero_hashes_4ary();
-    let mut lroot = compute_subtree_256_root(&leaves, 6);
-    for z in zh.iter().take(18).skip(4) {
-        lroot = poseidon4(lroot, *z, *z, *z);
-    }
-    let mut lane_roots = [zh[18]; NUM_LANES];
-    lane_roots[2] = lroot;
-    let super_root = compute_super_root_4ary(&lane_roots);
-    let path5 = build_historical_witness_4ary(2, 5, &lane_roots, 6, &[], &leaves, Some(&leaves));
-    let circuit = JoinSplit4AryCircuit::new_with_options(
-        super_root,
-        wsol_asset,
-        Fr::from(0u64),
-        0,
-        0,
-        ctx_priv,
-        true,
-        [
-            JoinSplitInputWitness {
-                spend_sk: alice.spend_sk,
-                tweak,
-                asset_id: wsol_asset,
-                amount,
-                blinding,
-                is_dummy: false,
-                merkle_path: path5,
-            },
-            JoinSplitInputWitness {
-                spend_sk: alice.spend_sk,
-                tweak: Fr::from(0u64),
-                asset_id: wsol_asset,
-                amount: 0,
-                blinding: Fr::from(0x5555u64),
-                is_dummy: true,
-                merkle_path: MerklePath4Ary::default(),
-            },
-        ],
-        [
-            JoinSplitOutputWitness {
-                stealth_owner: derive_stealth_owner(bob.spend_pk, Fr::from(0x101u64)),
-                asset_id: wsol_asset,
-                amount: 1_000_000,
-                blinding: Fr::from(0x201u64),
-            },
-            JoinSplitOutputWitness {
-                stealth_owner: derive_stealth_owner(alice.spend_pk, Fr::from(0x102u64)),
-                asset_id: wsol_asset,
-                amount: 500_000,
-                blinding: Fr::from(0x202u64),
-            },
-            JoinSplitOutputWitness::dummy(wsol_asset, Fr::from(0x203u64)),
-        ],
-    );
-    // TEST VECTOR ONLY: deterministic prover seed reproduces spec/test-vectors.json; use `prove()` (OsRng) in production.
+    // Real 192-byte BLS12-381 Groth16 proof verified byte-for-byte against spec/test-vectors.json
+    let witness_bytes = decode_hex(v["groth16_abi"]["witness_hex"].as_str().unwrap());
+    let prove_seed = decode_hex_arr::<32>(v["groth16_abi"]["prove_seed_hex"].as_str().unwrap());
+    let circuit = decode_joinsplit_witness_bytes(&witness_bytes).expect("decode witness");
     let prover = AudrenProver::from_canonical_pk();
-    let proved = prover.prove_with_seed(circuit, [0x99u8; 32]);
+    let proved = prover
+        .try_prove_with_seed(circuit, prove_seed)
+        .expect("BLS12-381 Groth16 prove");
     assert_eq!(
         to_hex(&proved.proof_192),
-        v["groth16"]["proof_192_hex"].as_str().unwrap()
+        v["groth16_abi"]["proof_192_hex"].as_str().unwrap()
+    );
+    assert_eq!(to_hex(&proved.nf0), v["groth16_abi"]["nf0_hex"].as_str().unwrap());
+
+    let open_ix = try_build_open_page(
+        program_id,
+        sess0_addr,
+        OPEN_PAGE_KIND_MEMO,
+        pool_id,
+        1,
+        50_000,
+    )
+    .expect("OpenPage ix");
+    assert_eq!(
+        to_hex(&open_ix.data),
+        v["context_and_instructions"]["open_page_memo_data_hex"].as_str().unwrap()
     );
 
     let vault_wsol_ata = derive_ata(&vault_auth_pda, &token_prog, &wsol_mint);
-    let dep_ix = build_deposit(
+    let user_pre = fr_to_be_bytes(&audren_client::audren_circuits::note::compute_deposit_user_pre(
+        audren_client::audren_circuits::poseidon::fr_from_be_bytes_strict(&xw_memo.stealth_owner)
+            .expect("stealth_owner fr"),
+        audren_client::audren_circuits::poseidon::fr_from_be_bytes_strict(&xw_memo.blinding)
+            .expect("blinding fr"),
+    ));
+    let dep_ix = try_build_deposit(&DepositParams {
         program_id,
-        sess0_addr,
+        depositor: sess0_addr,
         pool_id,
-        wsol_mint,
-        sess0_addr,
-        vault_wsol_ata,
-        token_prog,
-        2,
-        7,
-        7,
-        7,
-        None,
-        None,
+        mint: wsol_mint,
+        source_account: sess0_addr,
+        vault_ata: vault_wsol_ata,
+        token_program: token_prog,
+        amount: 2_500_000,
+        user_pre,
+        memo_106: xw_memo.memo_entry,
+        kem_ct: Some(xw_memo.kem_ct),
+        native_sol: true,
+        fee_from_amount: false,
+        dynamic_memo: false,
+        separate_rent_payer: None,
+        bundle_seq: 0,
+        subroot_seq: 0,
+        memo_seq: 0,
+        kem_seq: Some(0),
+        next_bundle_seq: None,
+        next_memo_seq: None,
+        next_kem_seq: None,
+        hook_accounts: vec![],
+    })
+    .expect("Deposit ix");
+
+    let reg_kem_ix =
+        try_build_register_kem_key(program_id, sess0_addr, &bob.xwing_pk).expect("RegisterKemKey");
+
+    // Verify the proved witness ctx_hash matches the EXACT Transact withdrawal instruction built below.
+    let tx_withdraw_ctx = try_compute_transact_ctx_hash(
+        &program_id,
+        pool_id,
+        VK_ID_DEFAULT,
+        0,
+        0,
+        ASSET_MODE_PUBLIC,
         true,
-        true,
-        amount,
-        stealth,
-        blinding,
-        &memo_106,
+        &sess0_addr.to_bytes(),
+        &[0u8; 32],
+        &wsol_asset,
+        10_000_000,
+        0,
         &[],
+    )
+    .expect("withdraw ctx_hash");
+    assert_eq!(
+        fr_to_be_bytes(&tx_withdraw_ctx).as_slice(),
+        &witness_bytes[1744..1776],
+        "Transact proof witness ctx_hash must match exact withdrawal instruction terms"
     );
-    let init_roots_ix = build_init_root_history(
+
+    let tx_ix = try_build_transact(&TransactParams {
         program_id,
-        sess0_addr,
+        payer: sess0_addr,
         pool_id,
-        DEFAULT_ROOT_EPOCH_INTERVAL,
-        4,
-    );
-    let root_ring_idx = roots.epoch_cursor as u8;
-    // Canonical privacy-padded 3-output private Transact (`output_mask = 0b111`, 3 * 106 B memos).
-    let memos_3 = [&memo_106[..], &memo_106[..], &memo_106[..]].concat();
-    let tx_ix = build_transact(
+        vk_id: VK_ID_DEFAULT,
+        output_mask: 0,
+        kem_mask: 0,
+        root_ring_kind: ROOT_RING_EPOCH,
+        root_ring_idx: 0,
+        proof_192: proved.proof_192,
+        nf0: proved.nf0,
+        nf1: proved.nf1,
+        cm0: proved.cm0,
+        cm1: proved.cm1,
+        cm2: proved.cm2,
+        b_inner: proved.b_inner,
+        public_amount_out: 10_000_000,
+        relayer_fee_amount: 0,
+        memos: vec![],
+        kem_cts: vec![],
+        bundle_seq: 0,
+        sibling_seq: 0,
+        subroot_seq: 0,
+        memo_seq: 0,
+        nf_page_seq: 0,
+        kem_seq: None,
+        next_bundle_seq: None,
+        next_sibling_seq: None,
+        next_memo_seq: None,
+        next_kem_seq: None,
+        next_nf_seq: None,
+        public_outflow: Some(TransactPublicOutflow {
+            mint: wsol_mint,
+            vault_ata: vault_wsol_ata,
+            token_program: token_prog,
+            recipient: sess0_addr,
+            relayer_fee_recipient: Address::new_from_array([0u8; 32]),
+            unwrap_wsol: true,
+        }),
+        hook_accounts: vec![],
+    })
+    .expect("Transact ix");
+
+    let archive_ix = try_build_archive_root(
         program_id,
         sess0_addr,
         pool_id,
         VK_ID_DEFAULT,
         ROOT_RING_EPOCH,
-        root_ring_idx,
-        2,
-        7,
-        7,
-        7,
-        7,
-        0b111,
-        ASSET_MODE_PRIVATE,
-        false,
-        None,
-        (None, None, None),
-        &proved.proof_192,
-        &proved.nf0,
-        &proved.nf1,
-        &proved.cm0,
-        &proved.cm1,
-        &proved.cm2,
         0,
-        0,
-        Address::new_from_array([0u8; 32]),
-        Address::new_from_array([0u8; 32]),
-        &memos_3,
-        &[],
+        cp_a_global,
+        cp_sha256,
+    )
+    .expect("ArchiveRoot ix");
+    assert_eq!(
+        to_hex(&archive_ix.data),
+        v["context_and_instructions"]["archive_root_data_hex"].as_str().unwrap()
     );
 
-    println!("[4/6 INSTRUCTIONS & GROTH16]");
+    println!("[4/6 BLS12-381 GROTH16 & INSTRUCTIONS]");
+    println!("  OpenPage      : {} B (tag=0x{:02x}, memo page)", open_ix.data.len(), open_ix.data[0]);
     println!(
-        "  Deposit       : {} B (tag={}, native_sol=true, fee_from_amount=true)",
+        "  Deposit       : {} B (tag=0x{:02x}, native_sol=true, xwing_kem=true)",
         dep_ix.data.len(),
         dep_ix.data[0]
     );
     println!(
-        "  InitRootHist  : {} B (tag={}, root_epoch_interval={}, active_lanes=4)",
-        init_roots_ix.data.len(),
-        init_roots_ix.data[0],
-        DEFAULT_ROOT_EPOCH_INTERVAL
+        "  RegisterKemKey: {} B (tag=0x{:02x}, xwing_pk=1216 B)",
+        reg_kem_ix.data.len(),
+        reg_kem_ix.data[0]
     );
     println!(
-        "  Transact      : {} B (tag={}, ring={}:{}, proof={} B Groth16, 1 Tx v1)",
+        "  Transact      : {} B (tag=0x{:02x}, ring={}:0, proof={} B BLS12-381 Groth16, 1 Tx v1)",
         tx_ix.data.len(),
         tx_ix.data[0],
         ROOT_RING_EPOCH,
-        root_ring_idx,
         proved.proof_192.len()
     );
+    println!(
+        "  ArchiveRoot   : {} B (tag=0x{:02x}, dual-root checkpoint)",
+        archive_ix.data.len(),
+        archive_ix.data[0]
+    );
     println!("  ctx_hash priv : {}", to_hex(&fr_to_be_bytes(&ctx_priv)));
-    println!("  ctx_hash wsol : {}", to_hex(&fr_to_be_bytes(&ctx_wsol)));
-    println!("  ctx_hash exec : {}", to_hex(&fr_to_be_bytes(&ctx_exec)));
+    println!("  ctx_hash pub  : {}", to_hex(&fr_to_be_bytes(&ctx_pub)));
+    println!("  ctx_hash cnry : {}", to_hex(&canary_ctx));
 
-    // 5. DISCLOSURE & COMPLIANCE
-    let mut sd = SelectiveDisclosureProof {
-        pool_id: 0,
-        lane_id: 2,
-        leaf_index: 5,
-        stealth_owner: fr_to_be_bytes(&stealth),
-        mint: mint_bytes,
-        amount,
-        blinding: fr_to_be_bytes(&blinding),
-        commitment: cm_be,
-    };
-    assert!(sd.verify_against_leaf(&cm_be));
+    // 5. DISCLOSURE & COMPLIANCE (MODES 1, 2, 3)
+    let mut sd: SelectiveDisclosureProof =
+        serde_json::from_str(v["modes_1_and_3"]["mode1_receipt_json"].as_str().unwrap())
+            .expect("parse Mode 1 receipt");
+    let leaf0 = decode_hex_arr::<32>(v["forest"]["inserted_leaves_hex"][0].as_str().unwrap());
+    assert!(sd.verify_against_onchain_bundle(&leaf0, None));
     sd.amount += 1;
-    assert!(!sd.verify_against_leaf(&cm_be));
+    assert!(!sd.verify_against_onchain_bundle(&leaf0, None));
 
-    let bp_header = v["balance_proof"]["header_b64url"].as_str().unwrap();
+    let bp_header = v["modes_1_and_3"]["mode3_header"].as_str().unwrap();
     let bp_proof = decode_balance_proof_header(bp_header).expect("decode Mode 3 header");
     assert_eq!(encode_balance_proof_header(&bp_proof).unwrap(), bp_header);
-    let bp_challenge = decode_hex_arr::<32>(v["balance_proof"]["challenge_hex"].as_str().unwrap());
-    let bp_min = v["balance_proof"]["min_threshold"].as_u64().unwrap();
-    let bp_domain = v["balance_proof"]["verifier_domain"].as_str().unwrap();
-    let mut bp_exp = BalanceProofVerifyExpectation::new(WSOL_MINT, bp_min, bp_domain, bp_challenge);
-    bp_exp.now_unix = Some(1_900_000_000);
+    let bp_domain = v["modes_1_and_3"]["mode3_verifier_domain"].as_str().unwrap();
+    let bp_challenge = derive_gateway_holdings_challenge(bp_domain, &WSOL_MINT, 0).unwrap();
+    assert_eq!(
+        to_hex(&bp_challenge),
+        v["modes_1_and_3"]["mode3_challenge_hex"].as_str().unwrap()
+    );
+    let mut bp_exp = BalanceProofVerifyExpectation::new(WSOL_MINT, 10_000_000, bp_domain, bp_challenge);
+    bp_exp.now_unix_override = Some(1_800_000_000);
     bp_exp.require_expiry = true;
-    let rh_raw = decode_hex(v["root_history"]["raw_hex"].as_str().unwrap());
-    let bp_summary = verify_threshold_balance_proof_on_chain(
-        &bp_proof,
-        &bp_exp,
-        &rh_raw,
-        &[false, false],
-        None,
-    )
-    .expect("live Mode 3 proof passes");
-    assert!(verify_threshold_balance_proof_on_chain(
-        &bp_proof,
-        &bp_exp,
-        &rh_raw,
-        &[true, false],
-        None,
-    )
-    .is_err());
+    let bp_summary =
+        verify_threshold_balance_proof_crypto(&bp_proof, &bp_exp).expect("Mode 3 crypto verify");
+    let bp_rpc = derive_balance_proof_rpc_accounts(&bp_summary);
+    assert_eq!(bp_rpc.roots_pda, roots_pda);
+    assert_eq!(bp_rpc.nullifier_pdas.len(), 1);
 
     println!("[5/6 DISCLOSURE & COMPLIANCE]");
-    println!("  Mode 1 proof  : verified against on-chain leaf (tampered rejected)");
-    println!("  Mode 2 FVK    : read-only (spend_pk + nk + view_sk + view_pk, zero spend authority)");
+    println!("  Mode 1 proof  : verified against canonical test-vector bundle leaf (tampered rejected)");
+    println!("  Mode 2 FVK    : read-only (spend_pk + nk + xwing_seed, zero spend authority)");
     println!(
-        "  Mode 3 proof  : offline-fixture ZK >= {} lamports verified (header {} B, spent rejected)",
+        "  Mode 3 proof  : offline BLS12-381 ZK >= {} lamports verified (header {} B, {} nullifier)",
         bp_summary.proven_threshold,
-        bp_header.len()
+        bp_header.len(),
+        bp_rpc.nullifier_pdas.len()
     );
 
     // 6. GATEWAY & ESCROW CPI

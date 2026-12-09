@@ -1,28 +1,18 @@
 /**
- * Audren v1 Example — Private Kamino Lending & Yield Vaults via `ExecViaEscrow` (`Tag 6`).
+ * Audren v2 Example — Private Kamino Lending & Yield Vaults via `ExecViaEscrow` (`Tag 0x15`).
  *
- * Demonstrates building and verifying `ExecViaEscrow` (`Tag 6`) instructions through `@audren-xyz/sdk`
+ * Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+ * supported recipient memos, and classical BLS12-381 spend soundness.
+ *
+ * Demonstrates building and verifying `ExecViaEscrow` (`0x15`) instructions through `@audren-xyz/sdk`
  * for two real Solana Mainnet single-call DeFi protocols (zero outer user signers — Audren's
- * sharded `audren_escrow` PDA signs via `invoke_signed`):
+ * sharded `audren_pq1_escrow` PDA signs via `invoke_signed`):
  *   1. Kamino Lending (`KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD`) Main Market USDC Reserve:
  *      - Supply: `USDC -> cUSDC` (`depositReserveLiquidity` + zero-signer `refreshReserve` pre-ix)
  *      - Redeem: `cUSDC -> USDC` (`redeemReserveCollateral` + `refreshReserve` + `EXEC_FLAG_FEE_ON_OUTPUT`)
  *   2. Kamino Vaults (`KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd`) Prime USDC Vault:
  *      - Deposit: `USDC -> Prime USDC Shares` (`deposit`, remaining account `KLEND_USDC_RESERVE` writable)
- *      - Withdraw: `Prime USDC Shares -> USDC` (`withdrawFromAvailable` + `EXEC_FLAG_FEE_ON_OUTPUT`;
- *        note `withdrawFromAvailable` applies when idle vault liquidity covers the withdrawal — when
- *        reserves must be disinvested, use full `withdraw` (`[183, 18, 70, 156, 148, 109, 161, 34]`)
- *        with `refreshReserve` pre-ix)
- *
- * Production notes:
- *   - Always generate a fresh 32-byte CSPRNG ephemeral secret per transaction (never reuse
- *     `prepareDynamicSelfNoteMemo` keystreams across transactions).
- *   - Set `minAmountOut` to a real quoted slippage floor. When `feeOnOutput: true`, Audren checks
- *     net user output (`gross_out - relayerFeeAmount >= minAmountOut`), and the Groth16 circuit
- *     takes `relayerFeeAmount: 0n` (the fee is paid from output Token B rather than input Token A).
- *   - Pass any writable pubkeys from `preInstructions` in `extraWritablePubkeys` to BOTH
- *     `computeExecCtxHash` and `buildExecViaEscrowInstruction` so Solana's transaction-wide
- *     writability promotion matches on-chain `ctx_hash` bit-for-bit.
+ *      - Withdraw: `Prime USDC Shares -> USDC` (`withdrawFromAvailable` + `EXEC_FLAG_FEE_ON_OUTPUT`)
  *
  * Run (from `typescript/`):
  *   pnpm kamino-defi
@@ -35,6 +25,7 @@ import {
   EXEC_FLAG_FEE_ON_OUTPUT,
   ROOT_RING_EPOCH,
   TAG_EXEC_VIA_ESCROW,
+  VK_ID_DEFAULT,
   base58Decode,
   buildExecViaEscrowInstruction,
   computeExecCtxHash,
@@ -43,8 +34,8 @@ import {
   deriveEscrowPdaSync,
   deriveKeysFromSeed,
   deriveRootsPdaSync,
-  deriveStealthOwner,
   deriveVaultAuthPdaSync,
+  exportFullViewingKey,
   frToBeBytes,
   prepareDynamicSelfNoteMemo,
   prepareExecViaEscrowAction,
@@ -118,12 +109,13 @@ const relayerUsdcFeeAta = ata(EXAMPLE_RELAYER, USDC_MINT);
 // (production callers MUST use 32-byte CSPRNG secrets per tx)
 const demoSeed = new Uint8Array(32).fill(0x42);
 const keys = deriveKeysFromSeed(demoSeed);
+const fvk = exportFullViewingKey(keys);
 const makeDyn = (fillByte) => {
-  const dyn = prepareDynamicSelfNoteMemo(keys.nkBytes, new Uint8Array(32).fill(fillByte));
+  const dyn = prepareDynamicSelfNoteMemo(fvk, new Uint8Array(32).fill(fillByte));
   return {
     dyn,
-    outStealthOwner: frToBeBytes(deriveStealthOwner(keys.spendPk, dyn.tweak)),
-    outBlinding: frToBeBytes(dyn.blinding),
+    outStealthOwner: dyn.stealthOwner,
+    outBlinding: dyn.blinding,
   };
 };
 
@@ -139,10 +131,6 @@ const assetUsdc = frToBeBytes(deriveAssetId(base58Decode(USDC_MINT)));
 const assetCUsdc = frToBeBytes(deriveAssetId(base58Decode(KLEND_CUSDC_MINT)));
 const assetPrimeShares = frToBeBytes(deriveAssetId(base58Decode(KVAULT_PRIME_USDC_SHARES_MINT)));
 
-// Zero-signer pre-instruction required before KLend supply/redeem (allowlisted on hosted
-// `gateway.audren.xyz`; fresh self-hosted `audren-gateway/v1` templates ship
-// `ALLOWED_PRE_IX_RULES_JSON="[]"` by default and must explicitly allowlist `KLend` +
-// `02da8aeb4fc91966`, or users may submit directly / via a one-time burner wallet)
 const klendRefreshReservePreIx = {
   programId: KLEND_PROGRAM_ID,
   accounts: [
@@ -166,7 +154,6 @@ const klendPreWritable = klendRefreshReservePreIx.accounts
   .map((a) => a.pubkey);
 
 function buildAndVerifyExecFlow({
-  outLaneId,
   inMint,
   outMint,
   assetIn,
@@ -205,28 +192,30 @@ function buildAndVerifyExecFlow({
   const { dyn, outStealthOwner, outBlinding } = makeDyn(ephFillByte);
   const ctxHash = computeExecCtxHash({
     poolId: POOL_ID,
-    outLaneId,
+    vkId: VK_ID_DEFAULT,
     escrowShard: SHARD_ID,
     changeMask: 0,
-    feeOnOutput,
+    options: { feeOnOutput },
     assetIn,
     amountIn,
     relayerFeeAmount,
-    relayerFeeRecipient: relayerUsdcFeeAta,
+    relayerFeeKey: relayerUsdcFeeAta,
     assetOut,
     minAmountOut,
-    routerProg,
+    routerProgram: routerProg,
     routerAccounts: prepared.routerAccounts,
-    payer: EXAMPLE_RELAYER,
-    escrowInAta,
-    escrowOutAta,
-    vaultInAta,
-    vaultOutAta,
-    extraWritablePubkeys,
+    writableCtx: {
+      payer: EXAMPLE_RELAYER,
+      escrowInAta,
+      escrowOutAta,
+      vaultInAta,
+      vaultOutAta,
+      extraWritable: extraWritablePubkeys,
+    },
     outStealthOwner,
     outBlinding,
-    dynMemoHead: dyn.dynHead34,
-    dynMemoMask: dyn.dynMask72,
+    dynMemoHead: dyn.dynMemoHead,
+    dynMask72: dyn.dynMask72,
     routerIxData,
     changeMemos: new Uint8Array(0),
   });
@@ -234,41 +223,50 @@ function buildAndVerifyExecFlow({
   const ix = buildExecViaEscrowInstruction({
     payer: EXAMPLE_RELAYER,
     poolId: POOL_ID,
-    rootRingKind: ROOT_RING_EPOCH,
-    rootRingIdx: 0,
-    outLaneId,
-    outSubSeq: 0n,
-    outRootSeq: 0n,
-    outMemoSeq: 0n,
-    outNfSeq: 0n,
+    vkId: VK_ID_DEFAULT,
     escrowShard: SHARD_ID,
     changeMask: 0,
-    feeOnOutput,
-    inLeg: { mint: inMint, tokenProgram: CLASSIC_TOKEN_PROGRAM_ID },
-    outLeg: { mint: outMint, tokenProgram: CLASSIC_TOKEN_PROGRAM_ID },
-    relayerFeeRecipient: relayerUsdcFeeAta,
+    options: { feeOnOutput },
+    rootRingKind: ROOT_RING_EPOCH,
+    rootRingIdx: 0,
     proof192: dummyProof192,
     nf0: dummyField32(1),
     nf1: dummyField32(2),
     cm0: dummyField32(3),
     cm1: dummyField32(4),
-    cm2: dummyField32(5),
+    execPre: dummyField32(5),
+    outPre: dummyField32(6),
+    rfdPre: dummyField32(7),
     amountIn,
     minAmountOut,
     relayerFeeAmount,
     outStealthOwner,
     outBlinding,
-    dynMemoHead: dyn.dynHead34,
-    dynMemoMask: dyn.dynMask72,
-    routerProg,
+    dynMemoHead: dyn.dynMemoHead,
+    dynMask72: dyn.dynMask72,
+    routerProgram: routerProg,
     routerIxData,
     routerAccounts: prepared.routerAccounts,
-    extraWritablePubkeys,
-    changeMemos: new Uint8Array(0),
+    changeMemos: [],
+    mintIn: inMint,
+    vaultInAta,
+    escrowInSlot: escrowInAta,
+    tokenProgIn: CLASSIC_TOKEN_PROGRAM_ID,
+    feeInAta: feeOnOutput ? null : relayerUsdcFeeAta,
+    mintOut: outMint,
+    vaultOutAta,
+    escrowOutSlot: escrowOutAta,
+    tokenProgOut: CLASSIC_TOKEN_PROGRAM_ID,
+    feeOutAta: feeOnOutput ? relayerUsdcFeeAta : null,
+    bundleSeq: 0n,
+    siblingSeq: 0n,
+    subrootSeq: 0n,
+    memoSeq: 0n,
+    nfPageSeq: 0n,
   });
 
   assert.equal(ix.data[0], TAG_EXEC_VIA_ESCROW);
-  const flags = ix.data[9];
+  const flags = ix.data[8];
   assert.equal((flags & EXEC_FLAG_FEE_ON_OUTPUT) !== 0, feeOnOutput);
   assert.equal(
     ix.accounts.filter((a) => a.isSigner).length,
@@ -279,16 +277,13 @@ function buildAndVerifyExecFlow({
   return { prepared, ctxHash, ix };
 }
 
-// Compute a realistic slippage-protected `minAmountOut` from an expected exchange rate
-// (never pass `minAmountOut: 1n` on Mainnet, which disables sandwich/slippage protection).
 const applySlippage = (expectedOut, slippageBps = 100n) =>
   (expectedOut * (10_000n - slippageBps)) / 10_000n;
 
 // 1a. Kamino Lending Supply (USDC -> cUSDC, input-leg USDC relayer fee)
 const klendSupplyAmount = 2_500_000n;
-const expectedKlendCUsdcOut = 2_320_000n; // quoted from Kamino reserve exchange rate
+const expectedKlendCUsdcOut = 2_320_000n;
 const klendSupply = buildAndVerifyExecFlow({
-  outLaneId: 0,
   inMint: USDC_MINT,
   outMint: KLEND_CUSDC_MINT,
   assetIn: assetUsdc,
@@ -323,9 +318,8 @@ const klendSupply = buildAndVerifyExecFlow({
 
 // 1b. Kamino Lending Redeem (cUSDC -> USDC, EXEC_FLAG_FEE_ON_OUTPUT paying relayer in USDC)
 const klendRedeemCollateral = 2_000_000n;
-const expectedKlendUsdcOut = 2_150_000n; // quoted from Kamino reserve exchange rate
+const expectedKlendUsdcOut = 2_150_000n;
 const klendRedeem = buildAndVerifyExecFlow({
-  outLaneId: 1,
   inMint: KLEND_CUSDC_MINT,
   outMint: USDC_MINT,
   assetIn: assetCUsdc,
@@ -360,9 +354,8 @@ const klendRedeem = buildAndVerifyExecFlow({
 
 // 2a. Kamino Prime USDC Yield Vault Deposit (USDC -> Prime USDC shares)
 const vaultDepositAmount = 2_500_000n;
-const expectedVaultSharesOut = 2_380_000n; // quoted from Kamino Vault share price
+const expectedVaultSharesOut = 2_380_000n;
 const vaultDeposit = buildAndVerifyExecFlow({
-  outLaneId: 2,
   inMint: USDC_MINT,
   outMint: KVAULT_PRIME_USDC_SHARES_MINT,
   assetIn: assetUsdc,
@@ -391,7 +384,6 @@ const vaultDeposit = buildAndVerifyExecFlow({
     { pubkey: CLASSIC_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
     { pubkey: KVAULT_EVENT_AUTH, isSigner: false, isWritable: false },
     { pubkey: KVAULT_PROGRAM_ID, isSigner: false, isWritable: false },
-    // Remaining accounts (reserve MUST be writable for vault internal refresh)
     { pubkey: KLEND_USDC_RESERVE, isSigner: false, isWritable: true },
     { pubkey: KLEND_MAIN_MARKET, isSigner: false, isWritable: false },
   ],
@@ -400,9 +392,8 @@ const vaultDeposit = buildAndVerifyExecFlow({
 
 // 2b. Kamino Prime USDC Yield Vault Withdraw (Prime shares -> USDC, EXEC_FLAG_FEE_ON_OUTPUT)
 const vaultWithdrawShares = 2_300_000n;
-const expectedVaultUsdcOut = 2_410_000n; // quoted from Kamino Vault share price
+const expectedVaultUsdcOut = 2_410_000n;
 const vaultWithdraw = buildAndVerifyExecFlow({
-  outLaneId: 3,
   inMint: KVAULT_PRIME_USDC_SHARES_MINT,
   outMint: USDC_MINT,
   assetIn: assetPrimeShares,
@@ -438,7 +429,7 @@ const vaultWithdraw = buildAndVerifyExecFlow({
   ephFillByte: 0x27,
 });
 
-console.log('Audren v1 Private Kamino Lending & Yield Vault ExecViaEscrow (Tag 6) verified:');
+console.log('Audren v2 Private Kamino Lending & Yield Vault ExecViaEscrow (Tag 0x15) verified:');
 console.log({
   audrenProgramId: AUDREN_PROGRAM_ID,
   rootsPda,
@@ -451,7 +442,7 @@ console.log({
     supplyCtxHashHex: Buffer.from(frToBeBytes(klendSupply.ctxHash)).toString('hex'),
     redeemIxBytes: klendRedeem.ix.data.byteLength,
     redeemAccounts: klendRedeem.prepared.routerAccounts.length,
-    redeemFeeOnOutputFlagSet: (klendRedeem.ix.data[9] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
+    redeemFeeOnOutputFlagSet: (klendRedeem.ix.data[8] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
     redeemCtxHashHex: Buffer.from(frToBeBytes(klendRedeem.ctxHash)).toString('hex'),
     recommendedCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 200_000 }),
   },
@@ -464,7 +455,7 @@ console.log({
     depositCtxHashHex: Buffer.from(frToBeBytes(vaultDeposit.ctxHash)).toString('hex'),
     withdrawIxBytes: vaultWithdraw.ix.data.byteLength,
     withdrawAccounts: vaultWithdraw.prepared.routerAccounts.length,
-    withdrawFeeOnOutputFlagSet: (vaultWithdraw.ix.data[9] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
+    withdrawFeeOnOutputFlagSet: (vaultWithdraw.ix.data[8] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
     withdrawCtxHashHex: Buffer.from(frToBeBytes(vaultWithdraw.ctxHash)).toString('hex'),
     recommendedCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 250_000 }),
   },

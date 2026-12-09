@@ -1,22 +1,20 @@
 /**
- * Audren v1 Example — Plug-and-Play Multi-Aggregator Private Swap Planning (`ExecViaEscrow`, Tag 6)
+ * Audren v2 Example — Plug-and-Play Multi-Aggregator Private Swap Planning (`ExecViaEscrow`, Tag `0x15`)
  * using `@audren-xyz/sdk`'s `AudrenSwapRouter`.
+ *
+ * Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+ * supported recipient memos, and classical BLS12-381 spend soundness.
  *
  * Abstracts Jupiter, DFlow, OKX (WebCrypto HMAC-SHA256), Titan, Bedrock, bloXroute, and custom adapters
  * behind one uniform `planPrivateSwap()` call with `'auto'` parallel best-price racing,
- * `escrow` PDA binding (at quote time for OKX/Titan/bloXroute, at instruction-build time for
- * Jupiter/DFlow/Bedrock), default CPI-excluded venue filtering on adapters supporting venue exclusions,
- * automatic per-adapter 64-`AccountMeta` CPI budgeting (incl. Bedrock compact defaults, runner-up
- * `rankedQuotes` fallback, and step-down ladder), fail-closed `AUDREN_AUDITED_SWAP_ROUTERS`
- * verification, and Solana transaction-wide writability promotion.
+ * `escrow` PDA binding, default CPI-excluded venue filtering, automatic per-adapter 64-`AccountMeta`
+ * CPI budgeting, fail-closed `AUDREN_AUDITED_SWAP_ROUTERS` verification, and Solana transaction-wide
+ * writability promotion.
  *
  * Run (from `typescript/`):
  *   pnpm swap-plan                                  # offline multi-aggregator escrow planning
- *   # Keyless bloXroute public testing endpoint (migrate to https://api.blox.ag + BLOXROUTE_AUTH_HEADER once whitelisted):
  *   BLOXROUTE_API_URL=https://api-dev.blox.ag SWAP_PROVIDER=bloxroute LIVE_QUOTE=1 pnpm swap-plan
  *   JUPITER_API_KEY=... LIVE_QUOTE=1 pnpm swap-plan # live Mainnet best-price race across configured keys
- *   # Also plug in any combination of DFLOW_API_KEY, OKX_API_KEY/OKX_SECRET_KEY/OKX_PASSPHRASE,
- *   # TITAN_API_KEY, BEDROCK_API_URL, or BLOXROUTE_AUTH_HEADER — `AudrenSwapRouter.fromEnv(process.env)` races all of them!
  */
 
 import assert from 'node:assert/strict';
@@ -66,8 +64,6 @@ if (process.env.LIVE_QUOTE === '1') {
       'LIVE_QUOTE=1 requires at least one aggregator credential in env (JUPITER_API_KEY, DFLOW_API_KEY, OKX_API_KEY/OKX_SECRET_KEY/OKX_PASSPHRASE, TITAN_API_KEY, BEDROCK_API_URL, or BLOXROUTE_API_URL/BLOXROUTE_AUTH_HEADER)',
     );
   }
-  // Leave `maxAccounts` omitted so `planPrivateSwap()` computes per-adapter 64-AccountMeta CPI
-  // bounds automatically (including Bedrock compact defaults, runner-up fallback, and step-down ladder).
   const plan = await router.planPrivateSwap({
     provider,
     poolId: 0,
@@ -79,7 +75,7 @@ if (process.env.LIVE_QUOTE === '1') {
   });
   const outerSigners = plan.prepared.routerAccounts.filter((a) => a.isSigner).length;
   assert.equal(outerSigners, 0);
-  console.log('Live multi-aggregator ExecViaEscrow plan verified via AudrenSwapRouter:', {
+  console.log('Live multi-aggregator ExecViaEscrow (0x15) plan verified via AudrenSwapRouter:', {
     configuredProviders,
     winnerProvider: plan.provider,
     outAmount: plan.quote.outAmount,
@@ -116,7 +112,7 @@ if (process.env.LIVE_QUOTE === '1') {
   });
   const outerSigners = prepared.routerAccounts.filter((a) => a.isSigner).length;
   assert.equal(outerSigners, 0);
-  console.log('Offline ExecViaEscrow (Tag 6) multi-aggregator account mapping via @audren-xyz/sdk:');
+  console.log('Offline ExecViaEscrow (Tag 0x15) multi-aggregator account mapping via @audren-xyz/sdk:');
   console.log({
     audrenProgramId: AUDREN_PROGRAM_ID,
     supportedBuiltins: router.listProviders().map((p) => p.id),
@@ -131,7 +127,7 @@ if (process.env.LIVE_QUOTE === '1') {
     safeMaxRouterAccounts,
     outerRouterAccountCount: prepared.routerAccounts.length,
     outerSigners,
-    recommendedCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 600_000 }),
+    recommendedCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 200_000 }),
     heapSize: null,
     excludedDexesCount: JUPITER_CPI_EXCLUDED_DEXES.length,
   });

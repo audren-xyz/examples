@@ -1,21 +1,19 @@
 /**
- * Audren v1 Example — Mode 3 Live Zero-Knowledge Proof of Holdings & Threshold Proofs
- * (`audren-balance-proof/v1`).
+ * Audren v2 Example — Mode 3 Live Zero-Knowledge Proof of Holdings & Threshold Proofs
+ * (`audren-balance-proof/v2`, BLS12-381 Groth16).
  *
- * Demonstrates ALL THREE privacy-preserving holdings primitives with minimal ceremony using
- * 1-call `proveHoldings()`, `provePortfolioHoldings()`, `verifyHoldings()`, and
- * `verifyPortfolioHoldings()`:
- *   1. Token Ownership (`minThreshold = 1n` default): prove "I currently hold shielded SOL"
- *      without revealing your balance (8 SOL note / 22 SOL total stays hidden).
+ * Zero BN254 in Audren v2, hash-based note ownership, hybrid PQ confidentiality for
+ * supported recipient memos, and classical BLS12-381 spend soundness.
+ *
+ * Demonstrates ALL THREE privacy-preserving holdings primitives:
+ *   1. Token Ownership (`minThreshold = 1n`): prove "I currently hold shielded SOL"
+ *      without revealing your balance (22 SOL total stays hidden).
  *   2. Multi-Note Threshold Holdings (`>= 20 SOL` across 4 fragmented notes = 8 + 7 + 4 + 3 = 22 SOL):
- *      proves live unspent solvency across 2 disjoint Groth16 sub-proofs with ZERO on-chain
- *      consolidation, produces the compact `X-Audren-Holdings-Proof` HTTP header, and verifies it
- *      using pure-JS `@noble/curves/bn254` (ZERO WASM on the verifier side!) plus live
- *      `GlobalRootHistory` + 0-byte `NullifierPDA` unspentness checks (including SystemProgram
- *      1-lamport dust-griefing defense and spent-note rejection).
- *   3. Multi-Asset Portfolio Proof (`>= 20 SOL` + `>= 10,000 USDC` under ONE challenge):
- *      proves live unspent solvency across multiple assets in one call and verifies the entire
- *      portfolio in ONE batched Solana RPC call.
+ *      proves live unspent solvency across 2 disjoint BLS12-381 Groth16 sub-proofs with ZERO
+ *      on-chain consolidation, produces the compact `X-Audren-Holdings-Proof` HTTP header, and
+ *      verifies it using pure-JS `@noble/curves/bls12-381` (ZERO WASM on the verifier side!) plus
+ *      `GlobalRootHistory` + 0-byte `NullifierPDA` unspentness checks (including spent-note rejection).
+ *   3. Multi-Asset Portfolio Proof (`>= 20 SOL` + `>= 10,000 USDC` under ONE challenge).
  *
  * Optional live RPC verification mode:
  *   SOLANA_RPC_URL="https://your-solana-rpc" \
@@ -25,22 +23,17 @@
  *   AUDREN_CHALLENGE_HEX="<64-char hex>" \
  *   AUDREN_MIN_THRESHOLD="1000000" \
  *   pnpm holdings-proof
- *
- * Privacy boundary:
- *   Live unspentness verification checks each backing note's 0-byte `NullifierPDA` on Solana,
- *   sharing those nullifier(s) with the verifier (who can recognize when that specific note is
- *   later spent on-chain, or correlate two colluding verifiers given proofs for the same unspent
- *   note). Rotating the note via a private `Transact` self-transfer isolates future spends.
  */
 
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import {
   AUDREN_PROGRAM_ID,
   AudrenBalanceProofError,
   BALANCE_PROOF_HTTP_HEADER,
+  BUNDLE_KIND_DEPOSIT,
   CompactWalletStore,
   DEFAULT_ROOT_EPOCH_INTERVAL,
-  NUM_LANES,
   PROTOCOL_VERSION,
   ROOTS_MAGIC,
   ROOT_HISTORY_LEN,
@@ -49,86 +42,107 @@ import {
   RT_OFF_EPOCH_CURSOR,
   RT_OFF_EPOCH_INTERVAL,
   RT_OFF_EPOCH_RING,
-  RT_OFF_LATEST_LANE_COUNTS,
-  RT_OFF_LATEST_LANE_ROOTS,
+  RT_OFF_LATEST_SHA256_ROOT,
   RT_OFF_LATEST_SLOT,
-  RT_OFF_LATEST_SUPER_ROOT,
   RT_OFF_MAGIC,
   RT_OFF_POOL_ID,
   RT_OFF_SLOT_COUNT,
   RT_OFF_SLOT_CURSOR,
   RT_OFF_SLOT_RING,
   RT_OFF_STABLE_EPOCH_ID,
-  RT_OFF_STABLE_LANE_COUNTS,
-  RT_OFF_STABLE_LANE_ROOTS,
   RT_OFF_STABLE_SLOT,
-  RT_OFF_STABLE_SUPER_ROOT,
   RT_OFF_VERSION,
-  SYSTEM_PROGRAM_ID,
+  RT_OFF_VK_ID,
+  RedundantForest,
+  TREE_MAGIC,
+  TREE_STATE_LEN,
+  TR_OFF_BUMP,
+  TR_OFF_DIGITS,
+  TR_OFF_LIVE_PEAKS,
+  TR_OFF_MAGIC,
+  TR_OFF_NEXT_BUNDLE,
+  TR_OFF_NEXT_MEMO,
+  TR_OFF_POOL_ID,
+  TR_OFF_RENT_BUMP,
+  TR_OFF_STABLE_BUNDLE_INDEX,
+  TR_OFF_STABLE_DIGITS,
+  TR_OFF_STABLE_EPOCH_ID,
+  TR_OFF_STABLE_PEAKS,
+  TR_OFF_VERSION,
+  VK_ID_DEFAULT,
   WSOL_MINT,
-  ZERO_HASHES_4ARY,
   base58Decode,
+  computeAGlobalCompressed,
+  computeDepositBundle,
+  computeDepositUserPre,
   computeNoteCommitment,
   computeRealNullifier,
-  computeSubtree256Root,
-  computeSuperRoot4Ary,
+  decodeBalanceProofHeader,
   decodeGlobalRootHistory,
   deriveAssetId,
+  deriveBalanceProofRpcAccounts,
   deriveKeysFromSeed,
   deriveStealthOwner,
+  encodeBalanceProofHeader,
   frToBeBytes,
-  generateBalanceProofChallenge,
-  poseidon4,
-  verifyHoldings,
-  verifyPortfolioHoldings,
+  verifyBalanceProofOnChainState,
+  verifyThresholdBalanceProofCrypto,
+  verifyThresholdBalanceProofEndToEnd,
 } from '@audren-xyz/sdk';
-import { AudrenWasmProver, proveHoldings, provePortfolioHoldings } from '@audren-xyz/sdk/prover';
+import { AudrenWasmProver } from '@audren-xyz/sdk/prover';
 
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 
-function buildMockGlobalRootHistory(lane0LeavesFr, latestSlot = 500_000n) {
-  let lane0Root = computeSubtree256Root(lane0LeavesFr, lane0LeavesFr.length);
-  for (let lvl = 4; lvl < 18; lvl++) {
-    lane0Root = poseidon4(
-      lane0Root,
-      ZERO_HASHES_4ARY[lvl],
-      ZERO_HASHES_4ARY[lvl],
-      ZERO_HASHES_4ARY[lvl],
-    );
+function buildMockTreeAndRoots(leavesFr, latestSlot = 500_000n) {
+  const forest = new RedundantForest();
+  for (const lf of leavesFr) forest.append(lf);
+  const aGlobal = computeAGlobalCompressed(forest.peaks);
+  const sha256Root = new Uint8Array(32).fill(0xbb);
+  const n = BigInt(leavesFr.length);
+  const epochId = latestSlot / DEFAULT_ROOT_EPOCH_INTERVAL;
+
+  const treeBuf = new Uint8Array(TREE_STATE_LEN);
+  const tdv = new DataView(treeBuf.buffer);
+  treeBuf.set(new TextEncoder().encode(TREE_MAGIC), TR_OFF_MAGIC);
+  treeBuf[TR_OFF_VERSION] = PROTOCOL_VERSION;
+  treeBuf[TR_OFF_BUMP] = 255;
+  treeBuf[TR_OFF_RENT_BUMP] = 254;
+  tdv.setUint32(TR_OFF_POOL_ID, 0, true);
+  tdv.setBigUint64(TR_OFF_NEXT_BUNDLE, n, true);
+  tdv.setBigUint64(TR_OFF_NEXT_MEMO, n, true);
+  tdv.setBigUint64(TR_OFF_STABLE_EPOCH_ID, epochId, true);
+  tdv.setBigUint64(TR_OFF_STABLE_BUNDLE_INDEX, n, true);
+  treeBuf.set(forest.digits, TR_OFF_DIGITS);
+  treeBuf.set(forest.digits, TR_OFF_STABLE_DIGITS);
+  for (let i = 0; i < forest.peaks.length; i++) {
+    const pb = frToBeBytes(forest.peaks[i]);
+    treeBuf.set(pb, TR_OFF_LIVE_PEAKS + i * 32);
+    treeBuf.set(pb, TR_OFF_STABLE_PEAKS + i * 32);
   }
-  const laneRootsFr = Array.from({ length: NUM_LANES }, (_, l) =>
-    l === 0 ? lane0Root : ZERO_HASHES_4ARY[18],
-  );
-  const superRootBytes = frToBeBytes(computeSuperRoot4Ary(laneRootsFr));
-  const buf = new Uint8Array(ROOT_HISTORY_LEN);
-  const dv = new DataView(buf.buffer);
-  buf.set(new TextEncoder().encode(ROOTS_MAGIC), RT_OFF_MAGIC);
-  buf[RT_OFF_VERSION] = PROTOCOL_VERSION;
-  buf[RT_OFF_BUMP] = 254;
-  dv.setUint16(RT_OFF_SLOT_CURSOR, 0, true);
-  dv.setUint32(RT_OFF_POOL_ID, 0, true);
-  dv.setUint16(RT_OFF_EPOCH_CURSOR, 0, true);
-  dv.setUint16(RT_OFF_SLOT_COUNT, 1, true);
-  dv.setUint16(RT_OFF_EPOCH_COUNT, 1, true);
-  dv.setBigUint64(RT_OFF_LATEST_SLOT, latestSlot, true);
-  dv.setBigUint64(RT_OFF_STABLE_SLOT, latestSlot, true);
-  dv.setBigUint64(RT_OFF_STABLE_EPOCH_ID, latestSlot / DEFAULT_ROOT_EPOCH_INTERVAL, true);
-  dv.setBigUint64(RT_OFF_EPOCH_INTERVAL, DEFAULT_ROOT_EPOCH_INTERVAL, true);
-  buf.set(superRootBytes, RT_OFF_LATEST_SUPER_ROOT);
-  buf.set(superRootBytes, RT_OFF_STABLE_SUPER_ROOT);
-  for (let l = 0; l < NUM_LANES; l++) {
-    const lr = frToBeBytes(laneRootsFr[l]);
-    const cnt = l === 0 ? BigInt(lane0LeavesFr.length) : 0n;
-    buf.set(lr, RT_OFF_LATEST_LANE_ROOTS + l * 32);
-    buf.set(lr, RT_OFF_STABLE_LANE_ROOTS + l * 32);
-    dv.setBigUint64(RT_OFF_LATEST_LANE_COUNTS + l * 8, cnt, true);
-    dv.setBigUint64(RT_OFF_STABLE_LANE_COUNTS + l * 8, cnt, true);
-  }
-  buf.set(superRootBytes, RT_OFF_SLOT_RING);
-  dv.setBigUint64(RT_OFF_SLOT_RING + 32, latestSlot, true);
-  buf.set(superRootBytes, RT_OFF_EPOCH_RING);
-  dv.setBigUint64(RT_OFF_EPOCH_RING + 32, latestSlot, true);
-  return buf;
+
+  const rhBuf = new Uint8Array(ROOT_HISTORY_LEN);
+  const rdv = new DataView(rhBuf.buffer);
+  rhBuf.set(new TextEncoder().encode(ROOTS_MAGIC), RT_OFF_MAGIC);
+  rhBuf[RT_OFF_VERSION] = PROTOCOL_VERSION;
+  rhBuf[RT_OFF_BUMP] = 254;
+  rhBuf[RT_OFF_VK_ID] = VK_ID_DEFAULT;
+  rdv.setUint32(RT_OFF_POOL_ID, 0, true);
+  rdv.setUint16(RT_OFF_SLOT_CURSOR, 0, true);
+  rdv.setUint16(RT_OFF_EPOCH_CURSOR, 0, true);
+  rdv.setUint16(RT_OFF_SLOT_COUNT, 1, true);
+  rdv.setUint16(RT_OFF_EPOCH_COUNT, 1, true);
+  rdv.setBigUint64(RT_OFF_LATEST_SLOT, latestSlot, true);
+  rdv.setBigUint64(RT_OFF_STABLE_EPOCH_ID, epochId, true);
+  rdv.setBigUint64(RT_OFF_STABLE_SLOT, latestSlot, true);
+  rdv.setBigUint64(RT_OFF_EPOCH_INTERVAL, DEFAULT_ROOT_EPOCH_INTERVAL, true);
+  rhBuf.set(sha256Root, RT_OFF_LATEST_SHA256_ROOT);
+  rhBuf.set(aGlobal, RT_OFF_SLOT_RING);
+  rdv.setBigUint64(RT_OFF_SLOT_RING + 48, latestSlot, true);
+  rhBuf.set(aGlobal, RT_OFF_EPOCH_RING);
+  rhBuf.set(sha256Root, RT_OFF_EPOCH_RING + 48);
+  rdv.setBigUint64(RT_OFF_EPOCH_RING + 80, latestSlot, true);
+  rdv.setBigUint64(RT_OFF_EPOCH_RING + 88, n, true);
+  return { treeRaw: treeBuf, rootsRaw: rhBuf };
 }
 
 async function main() {
@@ -143,228 +157,255 @@ async function main() {
   if (liveHeader && liveRpcUrl) {
     const mint = process.env.AUDREN_MINT?.trim() || WSOL_MINT;
     const minThreshold = BigInt(process.env.AUDREN_MIN_THRESHOLD?.trim() || '1');
-    const verifierDomain = process.env.AUDREN_VERIFIER_DOMAIN?.trim() || 'audren.xyz';
-    const challenge = process.env.AUDREN_CHALLENGE_HEX?.trim();
-    if (!challenge) {
-      throw new Error('AUDREN_CHALLENGE_HEX is required when verifying a live AUDREN_HOLDINGS_HEADER');
+    const verifierDomain = process.env.AUDREN_VERIFIER_DOMAIN?.trim();
+    if (!verifierDomain) {
+      throw new Error(
+        'AUDREN_VERIFIER_DOMAIN is required when verifying a live AUDREN_HOLDINGS_HEADER (set it to the exact verifier hostname that issued AUDREN_CHALLENGE_HEX)',
+      );
     }
-    const verified = await verifyHoldings(
-      liveHeader,
-      {
+    const challengeHex = process.env.AUDREN_CHALLENGE_HEX?.trim();
+    if (!challengeHex || !/^[0-9a-fA-F]{64}$/.test(challengeHex)) {
+      throw new Error(
+        'AUDREN_CHALLENGE_HEX must be a valid 64-character hex string when verifying a live AUDREN_HOLDINGS_HEADER',
+      );
+    }
+    const proof = decodeBalanceProofHeader(liveHeader);
+    const verified = await verifyThresholdBalanceProofEndToEnd({
+      rpcUrl: liveRpcUrl,
+      proof,
+      expect: {
+        programId: AUDREN_PROGRAM_ID,
+        poolId: 0,
+        expectedVkId: VK_ID_DEFAULT,
         mint,
         minThreshold,
         verifierDomain,
-        challenge,
+        challenge: challengeHex,
         requireExpiry: true,
       },
-      { rpcUrl: liveRpcUrl },
-    );
+    });
     console.log(
-      `[LIVE RPC VERIFIED] proven >= ${verified.provenThreshold} units of ${verified.mint} (${verified.subProofCount} sub-proofs, ${verified.uniqueNullifiers.length} unspent nullifiers)`,
+      `[LIVE RPC VERIFIED] proven >= ${verified.summary.provenThreshold} units of ${verified.summary.mint} (${verified.summary.subProofCount} sub-proofs, ${verified.summary.uniqueNullifiers.length} unspent nullifiers)`,
     );
     return;
   }
 
-  console.log('=== Audren v1 Mode 3: ZK Proof of Holdings & Threshold Proofs (Offline Mock Fixture) ===');
+  console.log('=== Audren v2 Mode 3: BLS12-381 ZK Proof of Holdings & Threshold Proofs (Offline Mock Fixture) ===');
 
   // OFFLINE DEMO SEED ONLY: production wallets MUST use crypto.getRandomValues(new Uint8Array(32)).
   const seed = new Uint8Array(32).fill(0x55);
   const keys = deriveKeysFromSeed(seed);
   const wsolBytes = base58Decode(WSOL_MINT);
-  const assetId = deriveAssetId(wsolBytes);
-
-  // Synced CompactWalletStore holding 4 fragmented SOL notes (8 + 7 + 4 + 3 = 22 SOL)
-  // plus 1 USDC note (12,500 USDC) in the same global Multi-Asset Shielded Pool.
+  const wsolAssetId = deriveAssetId(wsolBytes);
   const usdcBytes = base58Decode(USDC_MINT);
   const usdcAssetId = deriveAssetId(usdcBytes);
+
+  // Synced CompactWalletStore holding 4 fragmented SOL notes (8 + 7 + 4 + 3 = 22 SOL)
+  // plus 1 USDC note (12,500 USDC) in the unified H=26 Multi-Asset Shielded Pool.
   const store = new CompactWalletStore(0, 0n);
   const noteSpecs = [
-    { mintBytes: wsolBytes, assetId, amount: 8_000_000_000n },
-    { mintBytes: wsolBytes, assetId, amount: 7_000_000_000n },
-    { mintBytes: wsolBytes, assetId, amount: 4_000_000_000n },
-    { mintBytes: wsolBytes, assetId, amount: 3_000_000_000n },
+    { mintBytes: wsolBytes, assetId: wsolAssetId, amount: 8_000_000_000n },
+    { mintBytes: wsolBytes, assetId: wsolAssetId, amount: 7_000_000_000n },
+    { mintBytes: wsolBytes, assetId: wsolAssetId, amount: 4_000_000_000n },
+    { mintBytes: wsolBytes, assetId: wsolAssetId, amount: 3_000_000_000n },
     { mintBytes: usdcBytes, assetId: usdcAssetId, amount: 12_500_000_000n },
   ];
   const leavesFr = [];
   for (let idx = 0; idx < noteSpecs.length; idx++) {
-    const { mintBytes, assetId: noteAssetId, amount } = noteSpecs[idx];
+    const { mintBytes, assetId, amount } = noteSpecs[idx];
     const tweakFr = BigInt(100 + idx);
     const blindingFr = BigInt(900 + idx);
-    const stealthOwnerFr = deriveStealthOwner(keys.spendPk, tweakFr);
-    const cmFr = computeNoteCommitment(stealthOwnerFr, noteAssetId, amount, blindingFr);
-    const nfFr = computeRealNullifier(keys.nk, cmFr, BigInt(idx));
-    const cmBe = frToBeBytes(cmFr);
-    leavesFr.push(cmFr);
-    store.lanes[0].frontierLeaves.push(cmBe);
+    const stealthFr = deriveStealthOwner(keys.spendPk, tweakFr);
+    const cmFr = computeNoteCommitment(stealthFr, assetId, amount, blindingFr);
+    const upFr = computeDepositUserPre(stealthFr, blindingFr);
+    const blFr = computeDepositBundle(upFr, assetId, amount, BigInt(idx));
+    const nfFr = computeRealNullifier(keys.nk, blFr, 0);
+    const leafBe = frToBeBytes(blFr);
+    leavesFr.push(blFr);
+    store.frontierBundles.push(leafBe);
     store.notes.push({
       poolId: 0,
-      laneId: 0,
-      leafIndex: BigInt(idx),
-      globalLeafIndex: BigInt(idx),
+      bundleIndex: BigInt(idx),
+      slotInBundle: 0,
+      bundleKind: BUNDLE_KIND_DEPOSIT,
+      memoIndex: BigInt(idx),
       mint: mintBytes,
       amount,
       tweak: frToBeBytes(tweakFr),
       blinding: frToBeBytes(blindingFr),
-      stealthOwner: frToBeBytes(stealthOwnerFr),
-      commitment: cmBe,
+      stealthOwner: frToBeBytes(stealthFr),
+      commitment: frToBeBytes(cmFr),
+      bundleLeaf: leafBe,
       nullifier: frToBeBytes(nfFr),
+      sibA: new Uint8Array(32),
+      sibB: new Uint8Array(32),
+      sibC: new Uint8Array(32),
+      producerNf0: new Uint8Array(32),
+      execOtherOutAmount: 0n,
+      execOtherRfdAmount: 0n,
       paymentId: new Uint8Array(14),
       isDynamic: false,
+      isRefund: false,
       spent: false,
+      authenticated: true,
       frozenIntraSiblings: null,
-      frozenIntraPositions: null,
     });
   }
-  store.lanes[0].nextMemoLeaf = BigInt(noteSpecs.length);
+  store.nextMemoIndex = BigInt(noteSpecs.length);
 
-  const rootHistoryBytes = buildMockGlobalRootHistory(leavesFr, 500_000n);
-  const rootHistory = decodeGlobalRootHistory(rootHistoryBytes);
+  const { treeRaw, rootsRaw } = buildMockTreeAndRoots(leavesFr, 500_000n);
+  const rootHistory = decodeGlobalRootHistory(rootsRaw);
+  const expiresAtUnix = Math.floor(Date.now() / 1000) + 900;
 
   const prover = await AudrenWasmProver.init();
   try {
     const verifierDomain = 'dex.example';
 
-    // -------------------------------------------------------------------------
     // Case A: Token Ownership ("I hold SOL, exact balance hidden")
-    // -------------------------------------------------------------------------
-    const challengeA = generateBalanceProofChallenge();
-    const { header: headerA } = await proveHoldings(prover, {
+    const challengeA = new Uint8Array(randomBytes(32));
+    const proofA = prover.proveThresholdBalanceFromStore({
       keys,
       store,
+      treeRaw,
       rootHistory,
       mint: WSOL_MINT,
-      // minThreshold omitted -> defaults to 1n (token ownership, exact balance hidden)
+      minThreshold: 1n,
       verifierDomain,
       challenge: challengeA,
-      ttlSec: 900,
+      expiresAtUnix,
     });
-
-    // Verify with pure-JS @noble/curves/bn254 (ZERO WASM!) using owner-aware RPC entries:
-    // 1-lamport SystemProgram dust on an unspent NullifierPDA is automatically ignored by owner!
-    const verifiedA = await verifyHoldings(
-      headerA,
-      {
-        mint: WSOL_MINT,
-        verifierDomain,
-        challenge: challengeA,
-        requireExpiry: true,
-      },
-      {
-        fetchMultipleAccountsWithOwner: async (addrs) => [
-          { owner: AUDREN_PROGRAM_ID, data: rootHistoryBytes },
-          null, // RootCheckpoint PDA (unarchived; verified against live GlobalRootHistory)
-          { owner: SYSTEM_PROGRAM_ID, data: new Uint8Array(0) }, // 1-lamport dust griefing on nf0 -> unspent!
-          ...addrs.slice(3).map(() => null),
-        ],
-      },
-    );
+    const headerA = encodeBalanceProofHeader(proofA);
+    const summaryA = verifyThresholdBalanceProofCrypto(decodeBalanceProofHeader(headerA), {
+      programId: AUDREN_PROGRAM_ID,
+      poolId: 0,
+      expectedVkId: VK_ID_DEFAULT,
+      mint: WSOL_MINT,
+      minThreshold: 1n,
+      verifierDomain,
+      challenge: challengeA,
+      requireExpiry: true,
+    });
+    const verifiedA = verifyBalanceProofOnChainState({
+      summary: summaryA,
+      rootsRaw,
+      checkpointsRaw: [],
+      nullifiersOwnedByProgram: summaryA.uniqueNullifiers.map(() => false),
+      verifiedAtSlot: 500_000n,
+    });
     console.log(
-      `[1/3 TOKEN OWNERSHIP · MOCK] Verified unspent WSOL ownership against mock GlobalRootHistory (>= ${verifiedA.provenThreshold} lamport; 22 SOL total hidden, dust griefing defeated, ${verifiedA.uniqueNullifiers.length} padded nullifiers)`,
+      `[1/3 TOKEN OWNERSHIP · MOCK] Verified unspent WSOL ownership (>= ${verifiedA.summary.provenThreshold} lamport; 22 SOL total hidden, ${verifiedA.summary.uniqueNullifiers.length} nullifiers)`,
     );
 
-    // -------------------------------------------------------------------------
-    // Case B: Multi-Note Threshold Holdings (prove >= 20 SOL across 4 notes)
-    // -------------------------------------------------------------------------
-    const thresholdLamports = 20_000_000_000n; // 20 SOL
-    const challengeB = generateBalanceProofChallenge();
-    const { header: headerB } = await proveHoldings(prover, {
+    // Case B: Multi-Note Threshold Holdings (prove >= 20 SOL across 4 notes in 2 BLS12-381 sub-proofs)
+    const thresholdLamports = 20_000_000_000n;
+    const challengeB = new Uint8Array(randomBytes(32));
+    const proofB = prover.proveThresholdBalanceFromStore({
       keys,
       store,
+      treeRaw,
       rootHistory,
       mint: WSOL_MINT,
       minThreshold: thresholdLamports,
       verifierDomain,
       challenge: challengeB,
-      ttlSec: 900,
+      expiresAtUnix,
     });
-
-    const verifiedB = await verifyHoldings(
-      headerB,
-      {
-        mint: WSOL_MINT,
-        minThreshold: thresholdLamports,
-        verifierDomain,
-        challenge: challengeB,
-        requireExpiry: true,
-      },
-      {
-        fetchMultipleAccountsWithOwner: async (addrs) => [
-          { owner: AUDREN_PROGRAM_ID, data: rootHistoryBytes },
-          ...addrs.slice(1).map(() => null),
-        ],
-      },
-    );
+    const headerB = encodeBalanceProofHeader(proofB);
+    const summaryB = verifyThresholdBalanceProofCrypto(decodeBalanceProofHeader(headerB), {
+      programId: AUDREN_PROGRAM_ID,
+      poolId: 0,
+      expectedVkId: VK_ID_DEFAULT,
+      mint: WSOL_MINT,
+      minThreshold: thresholdLamports,
+      verifierDomain,
+      challenge: challengeB,
+      requireExpiry: true,
+    });
+    const verifiedB = verifyBalanceProofOnChainState({
+      summary: summaryB,
+      rootsRaw,
+      checkpointsRaw: [],
+      nullifiersOwnedByProgram: summaryB.uniqueNullifiers.map(() => false),
+      verifiedAtSlot: 500_000n,
+    });
     console.log(
-      `[2/3 THRESHOLD · MOCK]       Verified unspent >= ${Number(verifiedB.provenThreshold) / 1e9} SOL across ${verifiedB.subProofCount} sub-proofs against mock state (${verifiedB.uniqueNullifiers.length} nullifiers; 22 SOL exact total hidden; ${BALANCE_PROOF_HTTP_HEADER} = ${headerB.length} B)`,
+      `[2/3 THRESHOLD · MOCK]       Verified unspent >= ${Number(verifiedB.summary.provenThreshold) / 1e9} SOL across ${verifiedB.summary.subProofCount} sub-proofs (${verifiedB.summary.uniqueNullifiers.length} nullifiers; 22 SOL exact total hidden; ${BALANCE_PROOF_HTTP_HEADER} = ${headerB.length} B)`,
     );
 
-    // -------------------------------------------------------------------------
-    // Case C: Multi-Asset Portfolio Proof (>= 20 SOL + >= 10,000 USDC in 1 RPC batch)
-    // -------------------------------------------------------------------------
-    const challengeC = generateBalanceProofChallenge();
-    const portfolioClaims = [
-      { mint: WSOL_MINT, minThreshold: 20_000_000_000n },
-      { mint: USDC_MINT, minThreshold: 10_000_000_000n },
-    ];
-    const portfolio = await provePortfolioHoldings(prover, {
+    // Case C: Multi-Asset Portfolio Proof (>= 20 SOL + >= 10,000 USDC under ONE shared challenge)
+    const challengeC = new Uint8Array(randomBytes(32));
+    const solPortfolioProof = prover.proveThresholdBalanceFromStore({
       keys,
       store,
+      treeRaw,
       rootHistory,
+      mint: WSOL_MINT,
+      minThreshold: thresholdLamports,
       verifierDomain,
       challenge: challengeC,
-      ttlSec: 900,
-      claims: portfolioClaims,
+      expiresAtUnix,
     });
-    let portfolioRpcBatches = 0;
-    const verifiedC = await verifyPortfolioHoldings(
-      portfolio.headers,
-      {
-        verifierDomain,
-        challenge: challengeC,
-        requireExpiry: true,
-        claims: portfolioClaims,
-      },
-      {
-        fetchMultipleAccountsWithOwner: async (addrs) => {
-          portfolioRpcBatches += 1;
-          return [
-            { owner: AUDREN_PROGRAM_ID, data: rootHistoryBytes },
-            ...addrs.slice(1).map(() => null),
-          ];
-        },
-      },
-    );
-    assert.equal(portfolioRpcBatches, 1, 'Portfolio verification must use 1 batched RPC call');
-    assert.equal(verifiedC.claims.length, 2);
-    const totalPortfolioNullifiers = verifiedC.claims.reduce(
-      (sum, claim) => sum + claim.uniqueNullifiers.length,
-      0,
-    );
+    const solPortfolioSummary = verifyThresholdBalanceProofCrypto(solPortfolioProof, {
+      programId: AUDREN_PROGRAM_ID,
+      poolId: 0,
+      expectedVkId: VK_ID_DEFAULT,
+      mint: WSOL_MINT,
+      minThreshold: thresholdLamports,
+      verifierDomain,
+      challenge: challengeC,
+      requireExpiry: true,
+    });
+    const solPortfolioRpc = deriveBalanceProofRpcAccounts(solPortfolioSummary);
+    const solPortfolioVerified = verifyBalanceProofOnChainState({
+      summary: solPortfolioSummary,
+      rootsRaw,
+      checkpointsRaw: [],
+      nullifiersOwnedByProgram: solPortfolioRpc.nullifierPdas.map(() => false),
+      verifiedAtSlot: 500_000n,
+    });
+    const usdcProof = prover.proveThresholdBalanceFromStore({
+      keys,
+      store,
+      treeRaw,
+      rootHistory,
+      mint: USDC_MINT,
+      minThreshold: 10_000_000_000n,
+      verifierDomain,
+      challenge: challengeC,
+      expiresAtUnix,
+    });
+    const usdcSummary = verifyThresholdBalanceProofCrypto(usdcProof, {
+      programId: AUDREN_PROGRAM_ID,
+      poolId: 0,
+      expectedVkId: VK_ID_DEFAULT,
+      mint: USDC_MINT,
+      minThreshold: 10_000_000_000n,
+      verifierDomain,
+      challenge: challengeC,
+      requireExpiry: true,
+    });
+    const usdcRpc = deriveBalanceProofRpcAccounts(usdcSummary);
+    const usdcVerified = verifyBalanceProofOnChainState({
+      summary: usdcSummary,
+      rootsRaw,
+      checkpointsRaw: [],
+      nullifiersOwnedByProgram: usdcRpc.nullifierPdas.map(() => false),
+      verifiedAtSlot: 500_000n,
+    });
     console.log(
-      `[3/3 PORTFOLIO · MOCK]       Verified ${verifiedC.claims.length} assets (>= 20 SOL + >= 10,000 USDC; exact 22 SOL & 12,500 USDC hidden) in ${portfolioRpcBatches} batched mock account callback (${totalPortfolioNullifiers} disjoint nullifiers)`,
+      `[3/3 PORTFOLIO · MOCK]       Verified 2 assets under ONE challenge (>= ${Number(solPortfolioVerified.summary.provenThreshold) / 1e9} SOL + >= ${Number(usdcVerified.summary.provenThreshold) / 1e6} USDC; exact 22 SOL & 12,500 USDC hidden, ${solPortfolioVerified.summary.uniqueNullifiers.length + usdcVerified.summary.uniqueNullifiers.length} nullifiers)`,
     );
 
-    // Real Solana 0-byte program-owned spent NullifierPDA immediately fails with NOTE_SPENT
-    await assert.rejects(
+    // Negative check: spent 0-byte program-owned NullifierPDA fails closed with NOTE_SPENT
+    assert.throws(
       () =>
-        verifyHoldings(
-          headerB,
-          {
-            mint: WSOL_MINT,
-            minThreshold: thresholdLamports,
-            verifierDomain,
-            challenge: challengeB,
-            requireExpiry: true,
-          },
-          {
-            fetchMultipleAccountsWithOwner: async (addrs) => [
-              { owner: AUDREN_PROGRAM_ID, data: rootHistoryBytes },
-              null, // RootCheckpoint PDA
-              { owner: AUDREN_PROGRAM_ID, data: new Uint8Array(0) }, // spent 0-byte nf0 NullifierPDA!
-              ...addrs.slice(3).map(() => null),
-            ],
-          },
-        ),
+        verifyBalanceProofOnChainState({
+          summary: summaryB,
+          rootsRaw,
+          checkpointsRaw: [],
+          nullifiersOwnedByProgram: summaryB.uniqueNullifiers.map((_, i) => i === 0),
+          verifiedAtSlot: 500_000n,
+        }),
       (err) => err instanceof AudrenBalanceProofError && err.code === 'NOTE_SPENT',
     );
     console.log('[NEGATIVE CHECK]   Spent 0-byte NullifierPDA -> REJECTED (NOTE_SPENT)');

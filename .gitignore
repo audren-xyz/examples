@@ -5,6 +5,7 @@ rust/target/
 typescript/node_modules/
 
 # SwiftPM
+swift/.build/
 swift/quickstart/.build/
 swift/quickstart/.swiftpm/
 

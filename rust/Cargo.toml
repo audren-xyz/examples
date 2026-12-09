@@ -6,9 +6,8 @@ members = [
     "institutional-audit",
 ]
 
-# Avoid debug-mode stack overflow in light-poseidon::get_poseidon_parameters (~1.21 MiB frame unoptimized).
-[profile.dev.package.light-poseidon]
+[profile.dev.package.ark-ff]
 opt-level = 2
 
-[profile.dev.package.ark-ff]
+[profile.dev.package.ark-bls12-381]
 opt-level = 2
