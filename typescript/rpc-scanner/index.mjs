@@ -8,7 +8,7 @@
  * `BundlePage`, `SiblingPage`, `SubrootPage`, `MemoPage` (`80` memos/page), `KemEnvelopePage`
  * (`9` `1,120 B` X-Wing capsules/page), and `NullifierPage` PDAs in uniform batched
  * `getMultipleAccounts` calls using zero off-chain indexers (`privacyMode: 'strict'` default with
- * Rendezvous HRW wallet-keyed decoys), and reads live dual-ring `GlobalRootHistory` (`10,144 B`)
+ * fresh per-sync CSPRNG Rendezvous HRW decoys), and reads live dual-ring `GlobalRootHistory` (`10,144 B`)
  * for instant spendability upon confirmation with zero cranks.
  *
  * Run (from `typescript/`):
