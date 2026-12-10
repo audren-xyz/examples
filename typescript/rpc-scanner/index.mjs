@@ -131,8 +131,21 @@ async function main() {
   let discoveredNotes = 0;
   let syncRounds = 0;
   const maxRoundsEnv = process.env.AUDREN_MAX_ROUNDS?.trim();
-  const maxSyncRounds =
-    maxRoundsEnv && /^[1-9]\d*$/.test(maxRoundsEnv) ? Number(maxRoundsEnv) : Number.POSITIVE_INFINITY;
+  let maxSyncRounds = Number.POSITIVE_INFINITY;
+  if (maxRoundsEnv !== undefined && maxRoundsEnv.length > 0) {
+    if (!/^[1-9]\d*$/.test(maxRoundsEnv)) {
+      console.error(
+        `Invalid AUDREN_MAX_ROUNDS="${maxRoundsEnv}" (expected a canonical positive integer without leading zeros).`,
+      );
+      process.exit(1);
+    }
+    const parsedMax = Number(maxRoundsEnv);
+    if (!Number.isSafeInteger(parsedMax) || parsedMax < 1) {
+      console.error(`Invalid AUDREN_MAX_ROUNDS="${maxRoundsEnv}" (exceeds Number.MAX_SAFE_INTEGER).`);
+      process.exit(1);
+    }
+    maxSyncRounds = parsedMax;
+  }
   for (;;) {
     const prevMemo = store.nextMemoIndex;
     const prevNf = store.nextNfIndex;

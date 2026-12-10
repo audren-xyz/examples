@@ -24,7 +24,7 @@ Rules, toolchains, environment variables, and verification commands for maintain
 | Language | Toolchain Pin (Matched to CI) | How `audren` Is Resolved |
 |---|---|---|
 | **Rust** | Rust `1.97.1` (`rust-toolchain.toml`, `profile = "default"`) | `audren-client = { git = "https://github.com/audren-xyz/audren.git", branch = "main" }` pinned in `rust/Cargo.lock` |
-| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^2.0.4`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
+| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^2.0.5`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
 | **Swift** | Swift `5.10` on **macOS 13+** (`Darwin`) | Local `.package(path: ...)` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 | **Kotlin** | **JDK `21`** (Temurin) + **Gradle `9.7.1`** (no `./gradlew` wrapper) | `includeBuild` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 
@@ -41,6 +41,7 @@ Rules, toolchains, environment variables, and verification commands for maintain
 | `AUDREN_KEYPAIR_PATH` | `rust/shielded-transfer` | Optional local Solana fee-payer keypair JSON path |
 | `AUDREN_SEED_HEX` | `typescript/rpc-scanner`, `rust/shielded-transfer` | Optional 32-byte hex wallet seed override (defaults to OS CSPRNG ephemeral seed) |
 | `AUDREN_PRIVACY_MODE` | `typescript/rpc-scanner` | `strict` (default, HRW decoy-padded pages) or `fast` (no decoys over a trusted RPC) |
+| `AUDREN_MAX_ROUNDS` | `typescript/rpc-scanner` | Optional canonical positive integer (`^[1-9]\d*$`, safe integer) capping sync rounds (unset = loop until fully caught up) |
 | `AUDREN_CLUSTER` | `typescript/rpc-scanner` | `mainnet` or `devnet` |
 | `AUDREN_GATEWAY_URL` | `typescript/rpc-scanner` | Privacy Gateway URL override (`https://gateway.audren.xyz` on Mainnet, `https://devnet-gateway.audren.xyz` on Devnet) |
 | `AUDREN_HOLDINGS_HEADER` | `typescript/holdings-proof` | Optional compact `X-Audren-Holdings-Proof` header to verify live against Solana RPC |

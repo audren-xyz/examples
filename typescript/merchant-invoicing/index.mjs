@@ -17,8 +17,8 @@
  *   4. Watch-only backend ingests on-chain `BundlePage`, `MemoPage`, and `KemEnvelopePage` accounts
  *      with ONLY Mode 2 FVK (`CompactWalletStore.ingestBundlePages` + `ingestMemoPages` +
  *      `authenticateNotesWithFvk` against `TreeState` & `GlobalRootHistory`), and marks the invoice
- *      paid via `store.notesByPaymentId(encodePaymentId('INV-2026-0042'))` — while strangers see only
- *      opaque ciphertext.
+ *      paid via `store.notesByPaymentId(encodePaymentId('INV-2026-0042'), true, usdcMintBytes)` —
+ *      while strangers see only opaque ciphertext.
  *   5. Mode 1 vs. Mode 2 privacy boundary: exporting a Mode 1 `SelectiveDisclosureProof` lets
  *      an auditor verify exact mint and amount against `BundlePage` WITHOUT exposing the
  *      private `'INV-2026-0042'` memo text.
@@ -36,7 +36,6 @@ import {
   KEM_PAGE_LEN,
   KEM_PAGE_MAGIC,
   KM_OFF_CAPSULES,
-  MEMO_CT_LEN,
   MEMO_ENTRY_WIRE_LEN,
   MEMO_INDEX_NONE,
   MEMO_MAGIC,

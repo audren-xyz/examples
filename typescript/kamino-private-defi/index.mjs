@@ -25,10 +25,13 @@ import {
   CLASSIC_TOKEN_PROGRAM_ID,
   EXEC_FLAG_FEE_ON_OUTPUT,
   ROOT_RING_EPOCH,
+  SOLANA_TX_V1_MAX_SIZE,
+  SOLANA_TX_V1_PREFIX,
   TAG_EXEC_VIA_ESCROW,
   VK_ID_DEFAULT,
   base58Decode,
   buildExecViaEscrowInstruction,
+  compileV1Message,
   computeExecCtxHash,
   deriveAssetId,
   deriveAssociatedTokenAddressSync,
@@ -41,6 +44,7 @@ import {
   prepareDynamicSelfNoteMemo,
   prepareExecViaEscrowAction,
   recommendedExecViaEscrowCuLimit,
+  serializeV1Transaction,
 } from '@audren-xyz/sdk';
 
 const POOL_ID = 0;
@@ -144,14 +148,14 @@ const klendRefreshReservePreIx = {
     { pubkey: KLEND_PROGRAM_ID, isSigner: false, isWritable: false },
     { pubkey: KLEND_SCOPE_PRICES, isSigner: false, isWritable: false },
   ],
-  data: Buffer.from(DISC_KLEND_REFRESH_RESERVE).toString('base64'),
+  data: new Uint8Array(DISC_KLEND_REFRESH_RESERVE),
 };
 assert.equal(
   klendRefreshReservePreIx.accounts.filter((a) => a.isSigner).length,
   0,
   'refreshReserve pre-instruction must require zero signers',
 );
-assert.equal(Buffer.from(klendRefreshReservePreIx.data, 'base64').byteLength, 8);
+assert.equal(klendRefreshReservePreIx.data.byteLength, 8);
 const klendPreWritable = klendRefreshReservePreIx.accounts
   .filter((a) => a.isWritable)
   .map((a) => a.pubkey);
@@ -283,7 +287,30 @@ function buildAndVerifyExecFlow({
     assert.equal(instructions[0].programId, KLEND_PROGRAM_ID, 'refreshReserve must precede ExecViaEscrow');
     assert.equal(instructions[instructions.length - 1], ix, 'ExecViaEscrow must execute after refreshReserve');
   }
-  return { prepared, preInstructions, instructions, ctxHash, ix };
+  // Codex R4 M5: Prove the ordered instruction list compiles cleanly into a Solana Transaction v1 (0x81)
+  const toV1Instruction = (instruction) => ({
+    programId: base58Decode(instruction.programId),
+    accounts: instruction.accounts.map((a) => ({
+      pubkey: base58Decode(a.pubkey),
+      isSigner: Boolean(a.isSigner),
+      isWritable: Boolean(a.isWritable),
+    })),
+    data: instruction.data,
+  });
+  const compiledV1 = compileV1Message({
+    feePayer: base58Decode(EXAMPLE_RELAYER),
+    recentBlockhash: new Uint8Array(32).fill(0x11),
+    instructions: instructions.map(toV1Instruction),
+    config: { computeUnitLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 360_000 }) },
+  });
+  assert.equal(compiledV1.messageBytes[0], SOLANA_TX_V1_PREFIX, 'compiled Kamino flow must use Transaction v1 (0x81)');
+  assert.equal(compiledV1.numRequiredSignatures, 1, 'only the relayer fee payer signs the compiled v1 transaction');
+  const wireTxV1 = serializeV1Transaction(compiledV1, [new Uint8Array(64)]);
+  assert.ok(
+    wireTxV1.byteLength <= SOLANA_TX_V1_MAX_SIZE,
+    'compiled Kamino flow must fit within 4,096 B Transaction v1 limit',
+  );
+  return { prepared, preInstructions, instructions, ctxHash, ix, compiledV1WireBytes: wireTxV1.byteLength };
 }
 
 const applySlippage = (expectedOut, slippageBps = 100n) =>
@@ -501,11 +528,13 @@ console.log({
     supplyPreInstructions: klendSupply.preInstructions.length,
     supplyOrderedInstructions: klendSupply.instructions.length,
     supplyIxBytes: klendSupply.ix.data.byteLength,
+    supplyTxV1WireBytes: klendSupply.compiledV1WireBytes,
     supplyAccounts: klendSupply.prepared.routerAccounts.length,
     supplyCtxHashHex: Buffer.from(frToBeBytes(klendSupply.ctxHash)).toString('hex'),
     redeemPreInstructions: klendRedeem.preInstructions.length,
     redeemOrderedInstructions: klendRedeem.instructions.length,
     redeemIxBytes: klendRedeem.ix.data.byteLength,
+    redeemTxV1WireBytes: klendRedeem.compiledV1WireBytes,
     redeemAccounts: klendRedeem.prepared.routerAccounts.length,
     redeemFeeOnOutputFlagSet: (klendRedeem.ix.data[8] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
     redeemCtxHashHex: Buffer.from(frToBeBytes(klendRedeem.ctxHash)).toString('hex'),
@@ -516,15 +545,18 @@ console.log({
     vaultState: KVAULT_PRIME_USDC_STATE,
     sharesMint: KVAULT_PRIME_USDC_SHARES_MINT,
     depositIxBytes: vaultDeposit.ix.data.byteLength,
+    depositTxV1WireBytes: vaultDeposit.compiledV1WireBytes,
     depositAccounts: vaultDeposit.prepared.routerAccounts.length,
     depositCtxHashHex: Buffer.from(frToBeBytes(vaultDeposit.ctxHash)).toString('hex'),
     withdrawIdleIxBytes: vaultWithdraw.ix.data.byteLength,
+    withdrawIdleTxV1WireBytes: vaultWithdraw.compiledV1WireBytes,
     withdrawIdleAccounts: vaultWithdraw.prepared.routerAccounts.length,
     withdrawIdleFeeOnOutputFlagSet: (vaultWithdraw.ix.data[8] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
     withdrawIdleCtxHashHex: Buffer.from(frToBeBytes(vaultWithdraw.ctxHash)).toString('hex'),
     withdrawDisinvestPreInstructions: vaultWithdrawDisinvest.preInstructions.length,
     withdrawDisinvestOrderedInstructions: vaultWithdrawDisinvest.instructions.length,
     withdrawDisinvestIxBytes: vaultWithdrawDisinvest.ix.data.byteLength,
+    withdrawDisinvestTxV1WireBytes: vaultWithdrawDisinvest.compiledV1WireBytes,
     withdrawDisinvestAccounts: vaultWithdrawDisinvest.prepared.routerAccounts.length,
     withdrawDisinvestFeeOnOutputFlagSet:
       (vaultWithdrawDisinvest.ix.data[8] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
