@@ -472,7 +472,7 @@ let sd = FfiSelectiveDisclosureProof(
     slotInBundle: m1.slot_in_bundle
 )
 let leaf0 = hexToData(v.forest.inserted_leaves_hex[0])
-let sdOk = try verifySelectiveDisclosureProof(proof: sd, bundleLeafOpt: leaf0, siblingRecordOpt: nil)
+let sdOk = try verifySelectiveDisclosureProof(proof: sd, bundleLeaf: leaf0, siblingRecordOpt: nil)
 precondition(sdOk)
 let sdTampered = FfiSelectiveDisclosureProof(
     recipientSpendPk: sd.recipientSpendPk,
@@ -485,7 +485,7 @@ let sdTampered = FfiSelectiveDisclosureProof(
     bundleIndex: sd.bundleIndex,
     slotInBundle: sd.slotInBundle
 )
-let sdTamperedOk = try verifySelectiveDisclosureProof(proof: sdTampered, bundleLeafOpt: leaf0, siblingRecordOpt: nil)
+let sdTamperedOk = try verifySelectiveDisclosureProof(proof: sdTampered, bundleLeaf: leaf0, siblingRecordOpt: nil)
 precondition(!sdTamperedOk)
 
 let bpHeader = v.modes_1_and_3.mode3_header

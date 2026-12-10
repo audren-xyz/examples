@@ -217,8 +217,12 @@ async function main() {
     if (Array.isArray(info.capabilities) && info.capabilities.includes('fee-quote')) {
       const quote = await gateway.getFeeQuote({
         op: 'transfer',
-        poolId: POOL_ID,
-        mint: 'So11111111111111111111111111111111111111112',
+        poolId: 0,
+        // Omit `mint` on sponsored/free private transfers so the gateway never learns the token mint;
+        // include `mint` only when requesting a self-paying shielded `cm2` fee quote.
+        ...(info.relayerShieldedAddress && info.feeModel !== 'free' && info.feeModel !== 'offchain'
+          ? { mint: 'So11111111111111111111111111111111111111112' }
+          : {}),
       });
       console.log('=== Audren Gateway Sample Fee Quote ===');
       // Note: in `hybrid` mode, when sponsored quota is exhausted, `/v1/fee-quote` falls back

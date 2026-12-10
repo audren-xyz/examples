@@ -75,6 +75,7 @@ jobs:
           pnpm --dir examples/typescript swap-plan
           pnpm --dir examples/typescript kamino-defi
           node --check examples/typescript/rpc-scanner/index.mjs
+          pnpm --dir examples/typescript scan:smoke
       - name: Build native libaudren_ffi.so for Kotlin quickstart
         working-directory: audren
         run: cargo build -p audren-ffi --release

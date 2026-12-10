@@ -15,6 +15,11 @@
  *      `GlobalRootHistory` + 0-byte `NullifierPDA` unspentness checks (including spent-note rejection).
  *   3. Multi-Asset Portfolio Proof (`>= 20 SOL` + `>= 10,000 USDC` under ONE challenge).
  *
+ * Privacy boundary: Mode 3 live unspentness verification discloses the backing note nullifier(s)
+ * (`nf0`, and `nf1` when non-zero) to the verifier so they can confirm those notes are currently
+ * unspent on-chain; the verifier can later observe when those exact notes are spent unless you
+ * rotate them via a private self-transfer after proving.
+ *
  * Optional live RPC verification mode:
  *   SOLANA_RPC_URL="https://your-solana-rpc" \
  *   AUDREN_HOLDINGS_HEADER="<compact base64url header>" \
