@@ -256,7 +256,7 @@ async function main() {
               : ['So11111111111111111111111111111111111111112'];
           for (const mint of candidateMints) {
             try {
-              quote = await gateway.getFeeQuote({ op: 'transfer', poolId: 0, mint });
+              quote = await gateway.getFeeQuote({ cluster, op: 'transfer', poolId: 0, mint });
               lastQuoteErr = null;
               break;
             } catch (err) {
@@ -266,7 +266,7 @@ async function main() {
           if (!quote && lastQuoteErr) throw lastQuoteErr;
         } else {
           // Omit `mint` on sponsored/free private transfers so the gateway never learns the token mint.
-          quote = await gateway.getFeeQuote({ op: 'transfer', poolId: 0 });
+          quote = await gateway.getFeeQuote({ cluster, op: 'transfer', poolId: 0 });
         }
         console.log('=== Audren Gateway Sample Fee Quote ===');
         // Note: in `hybrid` mode, when sponsored quota is exhausted, `/v1/fee-quote` falls back to
