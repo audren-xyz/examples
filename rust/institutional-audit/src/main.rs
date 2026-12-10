@@ -247,6 +247,7 @@ fn main() {
             is_dynamic: false,
             is_refund: false,
             spent: false,
+            spent_nf_index: None,
             authenticated: true,
             frozen_intra_siblings: None,
         });

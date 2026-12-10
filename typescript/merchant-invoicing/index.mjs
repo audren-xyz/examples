@@ -317,10 +317,17 @@ function main() {
   const authenticated = store.authenticateNotesWithFvk(merchantFvk, onChain.treeRaw, onChain.rootHistory);
   assert.equal(authenticated, 1, 'CompactWalletStore must authenticate the note against TreeState + GlobalRootHistory');
 
-  const matched = store.notesByPaymentId(paymentId14, false, usdcBytes);
+  // Codex M17: includeSpent=true preserves historical paid-invoice reconciliation even after merchant sweeps funds
+  const matched = store.notesByPaymentId(paymentId14, true, usdcBytes);
   assert.equal(matched.length, 1);
   assert.equal(matched[0].authenticated, true);
   assert.equal(matched[0].amount, invoiceAmount);
+  // Prove invoice stays matched after the merchant sweeps/spends the note
+  matched[0].spent = true;
+  const matchedAfterSweep = store.notesByPaymentId(paymentId14, true, usdcBytes);
+  assert.equal(matchedAfterSweep.length, 1, 'Paid invoice must remain reconcilable after sweep');
+  assert.equal(matchedAfterSweep[0].amount, invoiceAmount);
+  matched[0].spent = false;
   console.log(
     `[4/5 BACKEND]   [OFFLINE SIMULATION FIXTURE] Watch-only Mode 2 FVK matched "${formatPaymentId(matched[0].paymentId)}" -> ${Number(matched[0].amount) / 1e6} USDC PAID (synthetic local pages; stranger sees opaque ciphertext)`,
   );
@@ -332,6 +339,12 @@ function main() {
   const receiptJson = JSON.stringify(receipt, (_k, v) =>
     typeof v === 'bigint' ? v.toString() : v instanceof Uint8Array ? Buffer.from(v).toString('hex') : v,
   );
+  // Claude M1: verify the full verifiable Mode 1 receipt serialized cleanly (NOT a redacted summary)
+  const parsedReceipt = JSON.parse(receiptJson);
+  for (const field of ['recipientSpendPk', 'mint', 'amount', 'tweak', 'effectiveBlinding', 'stealthOwner', 'commitment', 'bundleIndex', 'slotInBundle']) {
+    assert.ok(field in parsedReceipt, `Serialized Mode 1 receipt missing required field ${field}`);
+  }
+  assert.equal(receiptJson.includes('[REDACTED]'), false, 'Serialized Mode 1 receipt must not be redacted');
   assert.equal(
     receiptJson.includes(invoiceRef) || receiptJson.includes(Buffer.from(paymentId14).toString('hex')),
     false,

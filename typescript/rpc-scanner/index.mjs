@@ -130,18 +130,27 @@ async function main() {
   let syncRes;
   let discoveredNotes = 0;
   let syncRounds = 0;
-  const MAX_SYNC_ROUNDS = 64;
+  const maxRoundsEnv = process.env.AUDREN_MAX_ROUNDS?.trim();
+  const maxSyncRounds =
+    maxRoundsEnv && /^[1-9]\d*$/.test(maxRoundsEnv) ? Number(maxRoundsEnv) : Number.POSITIVE_INFINITY;
   for (;;) {
+    const prevMemo = store.nextMemoIndex;
+    const prevNf = store.nextNfIndex;
+    const prevFrontier = store.frontierBundleStart + BigInt(store.frontierBundles.length);
     syncRes = await syncCompactWalletStoreRpc(rpcUrl, store, fvk, {
       commitment: 'confirmed',
       privacyMode,
     });
     discoveredNotes += syncRes.discoveredNotes;
     syncRounds += 1;
-    if (syncRes.fullyCaughtUp || syncRounds >= MAX_SYNC_ROUNDS) break;
+    const progressed =
+      store.nextMemoIndex > prevMemo ||
+      store.nextNfIndex > prevNf ||
+      store.frontierBundleStart + BigInt(store.frontierBundles.length) > prevFrontier;
+    if (syncRes.fullyCaughtUp || syncRounds >= maxSyncRounds || !progressed) break;
   }
 
-  const unspent = store.unspentNotes();
+  const unspent = syncRes.fullyCaughtUp ? store.unspentNotes() : null;
   const tree = syncRes.treeHeader;
   const history = syncRes.rootHistory;
 
@@ -182,8 +191,14 @@ async function main() {
     syncRounds,
     fullyCaughtUp: syncRes.fullyCaughtUp,
     discoveredNotes,
-    unspentNotes: unspent.length,
+    unspentNotes: unspent !== null ? unspent.length : null,
   });
+  if (!syncRes.fullyCaughtUp) {
+    console.error(
+      `WARNING: Wallet scan stopped before catching up after ${syncRounds} rounds; unspent balance withheld. Re-run with higher AUDREN_MAX_ROUNDS or persist a CompactWalletStore checkpoint.`,
+    );
+    process.exitCode = 1;
+  }
 
   try {
     const defaultGatewayUrl =

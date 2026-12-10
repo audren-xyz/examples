@@ -172,6 +172,7 @@ function buildAndVerifyExecFlow({
   routerProg,
   routerIxData,
   routerAccounts,
+  preInstructions = [],
   extraWritablePubkeys = [],
   ephFillByte,
 }) {
@@ -277,7 +278,12 @@ function buildAndVerifyExecFlow({
     'only the relayer fee payer may be an outer signer',
   );
   assert.equal(ix.accounts[0].pubkey, EXAMPLE_RELAYER);
-  return { prepared, ctxHash, ix };
+  const instructions = [...preInstructions, ix];
+  if (preInstructions.length > 0) {
+    assert.equal(instructions[0].programId, KLEND_PROGRAM_ID, 'refreshReserve must precede ExecViaEscrow');
+    assert.equal(instructions[instructions.length - 1], ix, 'ExecViaEscrow must execute after refreshReserve');
+  }
+  return { prepared, preInstructions, instructions, ctxHash, ix };
 }
 
 const applySlippage = (expectedOut, slippageBps = 100n) =>
@@ -315,6 +321,7 @@ const klendSupply = buildAndVerifyExecFlow({
     { pubkey: CLASSIC_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
     { pubkey: SYSVAR_INSTRUCTIONS, isSigner: false, isWritable: false },
   ],
+  preInstructions: [klendRefreshReservePreIx],
   extraWritablePubkeys: klendPreWritable,
   ephFillByte: 0x24,
 });
@@ -351,6 +358,7 @@ const klendRedeem = buildAndVerifyExecFlow({
     { pubkey: CLASSIC_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
     { pubkey: SYSVAR_INSTRUCTIONS, isSigner: false, isWritable: false },
   ],
+  preInstructions: [klendRefreshReservePreIx],
   extraWritablePubkeys: klendPreWritable,
   ephFillByte: 0x25,
 });
@@ -471,9 +479,17 @@ const vaultWithdrawDisinvest = buildAndVerifyExecFlow({
     { pubkey: KLEND_USDC_RESERVE, isSigner: false, isWritable: true },
     { pubkey: KLEND_MAIN_MARKET, isSigner: false, isWritable: false },
   ],
+  preInstructions: [klendRefreshReservePreIx],
   extraWritablePubkeys: klendPreWritable,
   ephFillByte: 0x28,
 });
+
+assert.equal(klendSupply.preInstructions.length, 1);
+assert.equal(klendSupply.instructions.length, 2);
+assert.equal(klendRedeem.preInstructions.length, 1);
+assert.equal(klendRedeem.instructions.length, 2);
+assert.equal(vaultWithdrawDisinvest.preInstructions.length, 1);
+assert.equal(vaultWithdrawDisinvest.instructions.length, 2);
 
 console.log('Audren Private Kamino Lending & Yield Vault ExecViaEscrow (Tag 0x15) verified:');
 console.log({
@@ -482,10 +498,13 @@ console.log({
   escrowPda,
   kaminoLending: {
     programId: KLEND_PROGRAM_ID,
-    preIx: 'refreshReserve (0 signers, base64)',
+    supplyPreInstructions: klendSupply.preInstructions.length,
+    supplyOrderedInstructions: klendSupply.instructions.length,
     supplyIxBytes: klendSupply.ix.data.byteLength,
     supplyAccounts: klendSupply.prepared.routerAccounts.length,
     supplyCtxHashHex: Buffer.from(frToBeBytes(klendSupply.ctxHash)).toString('hex'),
+    redeemPreInstructions: klendRedeem.preInstructions.length,
+    redeemOrderedInstructions: klendRedeem.instructions.length,
     redeemIxBytes: klendRedeem.ix.data.byteLength,
     redeemAccounts: klendRedeem.prepared.routerAccounts.length,
     redeemFeeOnOutputFlagSet: (klendRedeem.ix.data[8] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
@@ -503,7 +522,8 @@ console.log({
     withdrawIdleAccounts: vaultWithdraw.prepared.routerAccounts.length,
     withdrawIdleFeeOnOutputFlagSet: (vaultWithdraw.ix.data[8] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
     withdrawIdleCtxHashHex: Buffer.from(frToBeBytes(vaultWithdraw.ctxHash)).toString('hex'),
-    withdrawDisinvestPreIx: 'refreshReserve (0 signers, base64)',
+    withdrawDisinvestPreInstructions: vaultWithdrawDisinvest.preInstructions.length,
+    withdrawDisinvestOrderedInstructions: vaultWithdrawDisinvest.instructions.length,
     withdrawDisinvestIxBytes: vaultWithdrawDisinvest.ix.data.byteLength,
     withdrawDisinvestAccounts: vaultWithdrawDisinvest.prepared.routerAccounts.length,
     withdrawDisinvestFeeOnOutputFlagSet:
