@@ -1,4 +1,3 @@
-import org.json.JSONArray
 import org.json.JSONObject
 import xyz.audren.sdk.*
 import java.io.File
