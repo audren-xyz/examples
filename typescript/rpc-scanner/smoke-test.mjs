@@ -188,9 +188,30 @@ async function main() {
           balanceSol: null,
           lowBalance: false,
           auth: { mode: 'none', required: false, infoRequiresAuth: false },
-          limits: { maxBodyBytes: 32768 },
-          policy: { screeningEnabled: false },
-          rentSchedule: { noteRentPerLeafLamports: '1000', kemRentPerCapsuleLamports: '2000' },
+          limits: {
+            maxBodyBytes: 32768,
+            maxTxOutflowLamports: '100000000',
+            maxPriorityFeeLamports: '10000000',
+            sponsoredPerIpPerHour: 10,
+            sponsoredPerIpPerDay: 50,
+            sponsoredCooldownSec: 5,
+            selfPayPerIpPer10m: 60,
+          },
+          policy: {
+            geoRestricted: false,
+            screeningEnabled: false,
+            allowPublicOnboardingSubsidy: true,
+            allowMicroSubsidy: true,
+            allowedTargetPrograms: null,
+          },
+          rentSchedule: {
+            nullifierRentLamports: '890880',
+            nfPageRentPerNfLamports: '115000',
+            noteRentPerLeafLamports: '1000',
+            kemRentPerCapsuleLamports: '2000',
+            ataRentLamports: '2039280',
+            swapBaselineLamports: '50000',
+          },
         }),
       );
       return;

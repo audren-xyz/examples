@@ -112,7 +112,9 @@ import {
   frFromBeBytesStrict,
   frToBeBytes,
   parseAudrenPaymentUri,
+  parseSelectiveDisclosureProofJson,
   resolveCompactAudrenAddress,
+  serializeSelectiveDisclosureProof,
   tryDecryptMemoEntry,
   verifySelectiveDisclosureAgainstOnchainBundle,
 } from '@audren-xyz/sdk';
@@ -335,13 +337,23 @@ function main() {
   const receipt = exportSelectiveDisclosureProof(matched[0], merchantFvk.spendPk);
   assert.equal(verifySelectiveDisclosureAgainstOnchainBundle(receipt, bundleLeafBe, null), true);
   assert.equal('paymentId' in receipt, false, 'Mode 1 receipt must not carry paymentId field');
-  const receiptJson = JSON.stringify(receipt, (_k, v) =>
-    typeof v === 'bigint' ? v.toString() : v instanceof Uint8Array ? Buffer.from(v).toString('hex') : v,
-  );
-  // Claude M1: verify the full verifiable Mode 1 receipt serialized cleanly (NOT a redacted summary)
-  const parsedReceipt = JSON.parse(receiptJson);
-  for (const field of ['recipientSpendPk', 'mint', 'amount', 'tweak', 'effectiveBlinding', 'stealthOwner', 'commitment', 'bundleIndex', 'slotInBundle']) {
-    assert.ok(field in parsedReceipt, `Serialized Mode 1 receipt missing required field ${field}`);
+  // Codex R5 M13: Export canonical portable Mode 1 JSON compatible with Rust, TS, and Web Vault importers
+  const receiptJson = serializeSelectiveDisclosureProof(receipt, store.poolId);
+  const parsedWire = JSON.parse(receiptJson);
+  for (const field of [
+    'protocolVersion',
+    'poolId',
+    'recipientSpendPkHex',
+    'mint',
+    'amount',
+    'tweakHex',
+    'effectiveBlindingHex',
+    'stealthOwnerHex',
+    'commitmentHex',
+    'bundleIndex',
+    'slotInBundle',
+  ]) {
+    assert.ok(field in parsedWire, `Serialized Mode 1 receipt missing required field ${field}`);
   }
   assert.equal(receiptJson.includes('[REDACTED]'), false, 'Serialized Mode 1 receipt must not be redacted');
   assert.equal(
@@ -349,8 +361,12 @@ function main() {
     false,
     'Mode 1 SelectiveDisclosureProof must not expose private payment_id memo text or bytes',
   );
+  const imported = parseSelectiveDisclosureProofJson(receiptJson);
+  assert.equal(imported.poolId, store.poolId);
+  assert.equal(imported.proof.amount, invoiceAmount);
+  assert.equal(verifySelectiveDisclosureAgainstOnchainBundle(imported.proof, bundleLeafBe, null), true);
   console.log(
-    `[5/5 MODE 1]    Verified Mode 1 receipt against BundlePage leaf (${Number(receipt.amount) / 1e6} USDC) — private memo "${invoiceRef}" NOT leaked`,
+    `[5/5 MODE 1]    Verified canonical Mode 1 receipt against BundlePage leaf (${Number(imported.proof.amount) / 1e6} USDC) — private memo "${invoiceRef}" NOT leaked`,
   );
 }
 
