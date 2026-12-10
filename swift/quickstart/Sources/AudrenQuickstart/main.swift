@@ -54,19 +54,6 @@ private struct ContextAndInstructionVectors: Decodable {
     let open_page_memo_data_hex: String
     let archive_root_data_hex: String
 }
-private struct Mode1ReceiptJson: Decodable {
-    let protocolVersion: UInt8
-    let poolId: UInt32
-    let bundleIndex: String
-    let slotInBundle: UInt8
-    let recipientSpendPkHex: String
-    let tweakHex: String
-    let effectiveBlindingHex: String
-    let stealthOwnerHex: String
-    let mint: String
-    let amount: String
-    let commitmentHex: String
-}
 private struct Mode1AndMode3Vectors: Decodable {
     let mode1_receipt_json: String
     let mode3_verifier_domain: String
@@ -461,23 +448,11 @@ print("  ctx_hash pub  : \(dataToHex(ctxPub))")
 print("  ctx_hash cnry : \(dataToHex(canaryCtx))")
 
 // 5. DISCLOSURE & COMPLIANCE (MODES 1, 2, 3)
-private let m1 = try JSONDecoder().decode(Mode1ReceiptJson.self, from: Data(v.modes_1_and_3.mode1_receipt_json.utf8))
-precondition(m1.protocolVersion == 2 && m1.poolId == poolId && m1.mint == wsolMint)
-let wsolMintBytes = Data([
-    0x06, 0x9b, 0x88, 0x57, 0xfe, 0xab, 0x81, 0x84, 0xfb, 0x68, 0x7f, 0x63, 0x46, 0x18, 0xc0, 0x35,
-    0xda, 0xc4, 0x39, 0xdc, 0x1a, 0xeb, 0x3b, 0x55, 0x98, 0xa0, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x01,
-])
-let sd = FfiSelectiveDisclosureProof(
-    recipientSpendPk: hexToData(m1.recipientSpendPkHex),
-    mint: wsolMintBytes,
-    amount: UInt64(m1.amount)!,
-    tweak: hexToData(m1.tweakHex),
-    effectiveBlinding: hexToData(m1.effectiveBlindingHex),
-    stealthOwner: hexToData(m1.stealthOwnerHex),
-    commitment: hexToData(m1.commitmentHex),
-    bundleIndex: UInt64(m1.bundleIndex)!,
-    slotInBundle: m1.slotInBundle
-)
+let parsedM1 = try parseSelectiveDisclosureProofJson(json: v.modes_1_and_3.mode1_receipt_json)
+precondition(parsedM1.poolId == poolId)
+let sd = parsedM1.proof
+let reExportedM1 = try exportSelectiveDisclosureProofJson(proof: sd, poolId: parsedM1.poolId)
+precondition(reExportedM1 == v.modes_1_and_3.mode1_receipt_json)
 let leaf0 = hexToData(v.forest.inserted_leaves_hex[0])
 let sdOk = try verifySelectiveDisclosureProof(proof: sd, bundleLeaf: leaf0, siblingRecordOpt: nil)
 precondition(sdOk)

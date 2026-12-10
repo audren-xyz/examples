@@ -269,8 +269,10 @@ async function main() {
           quote = await gateway.getFeeQuote({ op: 'transfer', poolId: 0 });
         }
         console.log('=== Audren Gateway Sample Fee Quote ===');
-        // Note: in `hybrid` mode, when sponsored quota is exhausted, `/v1/fee-quote` falls back
-        // automatically to `billingMode: "self_paying"` with `feeBps: 0` and `maxFeeBps: null`.
+        // Note: in `hybrid` mode, when sponsored quota is exhausted, `/v1/fee-quote` falls back to
+        // `billingMode: "self_paying"` (`feeBps: 0`, `maxFeeBps: null`) only when the requested
+        // mint/op is self-pay-eligible (for private transfers, requires Gateway `RELAYER_FVK_JSON`);
+        // otherwise the Gateway returns `429 RATE_LIMITED` with `Retry-After`.
         console.log({
           billingMode: quote.billingMode,
           feeSide: quote.feeSide,

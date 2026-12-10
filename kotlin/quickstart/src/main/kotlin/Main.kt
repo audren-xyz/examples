@@ -322,25 +322,11 @@ fun main() {
 
     // 5. DISCLOSURE & COMPLIANCE (MODES 1, 2, 3)
     val mVec = v.getJSONObject("modes_1_and_3")
-    val m1 = JSONObject(mVec.getString("mode1_receipt_json"))
-    check(m1.getInt("protocolVersion") == 2 && m1.getInt("poolId").toUInt() == poolId && m1.getString("mint") == WSOL_MINT)
-    val wsolMintBytes = byteArrayOf(
-        0x06, 0x9b.toByte(), 0x88.toByte(), 0x57, 0xfe.toByte(), 0xab.toByte(), 0x81.toByte(), 0x84.toByte(),
-        0xfb.toByte(), 0x68, 0x7f, 0x63, 0x46, 0x18, 0xc0.toByte(), 0x35,
-        0xda.toByte(), 0xc4.toByte(), 0x39, 0xdc.toByte(), 0x1a, 0xeb.toByte(), 0x3b, 0x55,
-        0x98.toByte(), 0xa0.toByte(), 0xf0.toByte(), 0x00, 0x00, 0x00, 0x00, 0x01
-    )
-    val sd = FfiSelectiveDisclosureProof(
-        recipientSpendPk = hexToBytes(m1.getString("recipientSpendPkHex")),
-        mint = wsolMintBytes,
-        amount = m1.getString("amount").toULong(),
-        tweak = hexToBytes(m1.getString("tweakHex")),
-        effectiveBlinding = hexToBytes(m1.getString("effectiveBlindingHex")),
-        stealthOwner = hexToBytes(m1.getString("stealthOwnerHex")),
-        commitment = hexToBytes(m1.getString("commitmentHex")),
-        bundleIndex = m1.getString("bundleIndex").toULong(),
-        slotInBundle = m1.getInt("slotInBundle").toUByte()
-    )
+    val m1Json = mVec.getString("mode1_receipt_json")
+    val parsedM1 = parseSelectiveDisclosureProofJson(m1Json)
+    check(parsedM1.poolId == poolId)
+    val sd = parsedM1.proof
+    check(exportSelectiveDisclosureProofJson(sd, parsedM1.poolId) == m1Json)
     val leaf0 = hexToBytes(v.getJSONObject("forest").getJSONArray("inserted_leaves_hex").getString(0))
     check(verifySelectiveDisclosureProof(sd, leaf0, null))
     check(!verifySelectiveDisclosureProof(sd.copy(amount = sd.amount + 1uL), leaf0, null))
