@@ -10,8 +10,8 @@
 //! `DEPOSIT_FLAG_NATIVE_SOL` -> atomic `SyncNative` WSOL + inline `GlobalRootHistory` update for
 //! instant spendability upon confirmation with zero cranks).
 //!
-//! Optionally pass `AUDREN_KEYPAIR_PATH=/path/to/keypair.json` to sign with an existing Solana
-//! JSON keypair; otherwise a fresh ephemeral Ed25519 keypair is generated offline.
+//! Optionally pass `AUDREN_KEYPAIR_PATH="<path-to-solana-signer-file>"` to sign with an existing
+//! Solana JSON keypair; otherwise a fresh ephemeral Ed25519 keypair is generated offline.
 
 use std::collections::BTreeSet;
 use std::error::Error;
