@@ -135,7 +135,20 @@ fn main() -> Result<(), Box<dyn Error>> {
     let vault_wsol_ata = derive_ata(&vault_auth_pda, &token_prog, &wsol_mint);
 
     // Simulate a Pool #0 TreeState at 90%+ lookahead (bundle 310 of 318 in BundlePage #0,
-    // memo 75 of 80 in MemoPage #0) to demonstrate zero-crank inline auto-OpenPage prepending.
+    // memo 75 of 80 in MemoPage #0) with canonical Regular Redundant Binary Forest digits
+    // reconciling exactly to `310` bundles (`sum(digits[i] * 2^i) == 310`).
+    let mut digits = [0u8; FOREST_HEIGHT];
+    let mut subroot_count = 0u64;
+    for _ in 0..310u64 {
+        if let Some(lowest_two) = digits.iter().position(|&d| d == 2) {
+            digits[lowest_two] = 0;
+            digits[lowest_two + 1] += 1;
+            if lowest_two == 7 {
+                subroot_count += 1;
+            }
+        }
+        digits[0] += 1;
+    }
     let tree = TreeStateHeader {
         version: PROTOCOL_VERSION,
         bump: 255,
@@ -146,11 +159,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         next_memo_index: 75,
         next_kem_index: 0,
         nf_count: 0,
-        subroot_count: 1,
+        subroot_count,
         stable_epoch_id: 0,
         stable_bundle_index: 310,
-        digits: [0u8; FOREST_HEIGHT],
-        stable_digits: [0u8; FOREST_HEIGHT],
+        digits,
+        stable_digits: digits,
     };
     let existing_pages = BTreeSet::new();
     let roll = compute_page_rollovers(&tree, 1, 0, 1, 0, 0, true);
