@@ -55,15 +55,17 @@ private struct ContextAndInstructionVectors: Decodable {
     let archive_root_data_hex: String
 }
 private struct Mode1ReceiptJson: Decodable {
-    let recipient_spend_pk: [UInt8]
-    let mint: [UInt8]
-    let amount: UInt64
-    let tweak: [UInt8]
-    let effective_blinding: [UInt8]
-    let stealth_owner: [UInt8]
-    let commitment: [UInt8]
-    let bundle_index: UInt64
-    let slot_in_bundle: UInt8
+    let protocolVersion: UInt8
+    let poolId: UInt32
+    let bundleIndex: String
+    let slotInBundle: UInt8
+    let recipientSpendPkHex: String
+    let tweakHex: String
+    let effectiveBlindingHex: String
+    let stealthOwnerHex: String
+    let mint: String
+    let amount: String
+    let commitmentHex: String
 }
 private struct Mode1AndMode3Vectors: Decodable {
     let mode1_receipt_json: String
@@ -460,16 +462,21 @@ print("  ctx_hash cnry : \(dataToHex(canaryCtx))")
 
 // 5. DISCLOSURE & COMPLIANCE (MODES 1, 2, 3)
 private let m1 = try JSONDecoder().decode(Mode1ReceiptJson.self, from: Data(v.modes_1_and_3.mode1_receipt_json.utf8))
+precondition(m1.protocolVersion == 2 && m1.poolId == poolId && m1.mint == wsolMint)
+let wsolMintBytes = Data([
+    0x06, 0x9b, 0x88, 0x57, 0xfe, 0xab, 0x81, 0x84, 0xfb, 0x68, 0x7f, 0x63, 0x46, 0x18, 0xc0, 0x35,
+    0xda, 0xc4, 0x39, 0xdc, 0x1a, 0xeb, 0x3b, 0x55, 0x98, 0xa0, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x01,
+])
 let sd = FfiSelectiveDisclosureProof(
-    recipientSpendPk: Data(m1.recipient_spend_pk),
-    mint: Data(m1.mint),
-    amount: m1.amount,
-    tweak: Data(m1.tweak),
-    effectiveBlinding: Data(m1.effective_blinding),
-    stealthOwner: Data(m1.stealth_owner),
-    commitment: Data(m1.commitment),
-    bundleIndex: m1.bundle_index,
-    slotInBundle: m1.slot_in_bundle
+    recipientSpendPk: hexToData(m1.recipientSpendPkHex),
+    mint: wsolMintBytes,
+    amount: UInt64(m1.amount)!,
+    tweak: hexToData(m1.tweakHex),
+    effectiveBlinding: hexToData(m1.effectiveBlindingHex),
+    stealthOwner: hexToData(m1.stealthOwnerHex),
+    commitment: hexToData(m1.commitmentHex),
+    bundleIndex: UInt64(m1.bundleIndex)!,
+    slotInBundle: m1.slotInBundle
 )
 let leaf0 = hexToData(v.forest.inserted_leaves_hex[0])
 let sdOk = try verifySelectiveDisclosureProof(proof: sd, bundleLeaf: leaf0, siblingRecordOpt: nil)

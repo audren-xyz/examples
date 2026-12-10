@@ -64,6 +64,7 @@ import {
   frToBeBytes,
   parseAudrenAddress,
   parseAudrenFullAddress,
+  parseSelectiveDisclosureProofJson,
   tryDecryptMemoEntry,
   verifySelectiveDisclosureAgainstOnchainBundle,
   verifyThresholdBalanceProofCrypto,
@@ -379,18 +380,10 @@ console.log(`  ctx_hash pub  : ${toHex(frToBeBytes(ctxPub))}`);
 console.log(`  ctx_hash cnry : ${toHex(canaryCtx)}`);
 
 // 5. DISCLOSURE & COMPLIANCE (MODES 1, 2, 3)
-const m1Raw = JSON.parse(v.modes_1_and_3.mode1_receipt_json);
-const sd = {
-  recipientSpendPk: Uint8Array.from(m1Raw.recipient_spend_pk),
-  mint: Uint8Array.from(m1Raw.mint),
-  amount: BigInt(m1Raw.amount),
-  tweak: Uint8Array.from(m1Raw.tweak),
-  effectiveBlinding: Uint8Array.from(m1Raw.effective_blinding),
-  stealthOwner: Uint8Array.from(m1Raw.stealth_owner),
-  commitment: Uint8Array.from(m1Raw.commitment),
-  bundleIndex: BigInt(m1Raw.bundle_index),
-  slotInBundle: m1Raw.slot_in_bundle,
-};
+const { protocolVersion: m1Proto, poolId: m1PoolId, proof: sd } =
+  parseSelectiveDisclosureProofJson(v.modes_1_and_3.mode1_receipt_json);
+assert.equal(m1Proto, PROTOCOL_VERSION);
+assert.equal(m1PoolId, poolId);
 const leaf0 = fromHex(v.forest.inserted_leaves_hex[0]);
 assert.equal(verifySelectiveDisclosureAgainstOnchainBundle(sd, leaf0, null), true);
 assert.equal(

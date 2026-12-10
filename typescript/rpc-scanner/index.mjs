@@ -243,26 +243,46 @@ async function main() {
       kemRentPerCapsuleLamports: info.rentSchedule?.kemRentPerCapsuleLamports ?? null,
     });
     if (Array.isArray(info.capabilities) && info.capabilities.includes('fee-quote')) {
-      const quote = await gateway.getFeeQuote({
-        op: 'transfer',
-        poolId: 0,
-        // Omit `mint` on sponsored/free private transfers so the gateway never learns the token mint;
-        // include `mint` only when requesting a self-paying shielded `cm2` fee quote.
-        ...(info.relayerShieldedAddress && info.feeModel !== 'free' && info.feeModel !== 'offchain'
-          ? { mint: 'So11111111111111111111111111111111111111112' }
-          : {}),
-      });
-      console.log('=== Audren Gateway Sample Fee Quote ===');
-      // Note: in `hybrid` mode, when sponsored quota is exhausted, `/v1/fee-quote` falls back
-      // automatically to `billingMode: "self_paying"` with `feeBps: 0` and `maxFeeBps: null`.
-      console.log({
-        billingMode: quote.billingMode,
-        feeSide: quote.feeSide,
-        relayerFee: quote.relayerFee,
-        minFlatFeeUnits: quote.minFlatFeeUnits,
-        feeBps: quote.feeBps,
-        maxFeeBps: quote.maxFeeBps,
-      });
+      try {
+        const needsSelfPayMint = Boolean(
+          info.relayerShieldedAddress && info.feeModel !== 'free' && info.feeModel !== 'offchain',
+        );
+        let quote = null;
+        let lastQuoteErr = null;
+        if (needsSelfPayMint) {
+          const candidateMints =
+            Array.isArray(info.acceptedFeeMints) && info.acceptedFeeMints.length > 0
+              ? info.acceptedFeeMints
+              : ['So11111111111111111111111111111111111111112'];
+          for (const mint of candidateMints) {
+            try {
+              quote = await gateway.getFeeQuote({ op: 'transfer', poolId: 0, mint });
+              lastQuoteErr = null;
+              break;
+            } catch (err) {
+              lastQuoteErr = err;
+            }
+          }
+          if (!quote && lastQuoteErr) throw lastQuoteErr;
+        } else {
+          // Omit `mint` on sponsored/free private transfers so the gateway never learns the token mint.
+          quote = await gateway.getFeeQuote({ op: 'transfer', poolId: 0 });
+        }
+        console.log('=== Audren Gateway Sample Fee Quote ===');
+        // Note: in `hybrid` mode, when sponsored quota is exhausted, `/v1/fee-quote` falls back
+        // automatically to `billingMode: "self_paying"` with `feeBps: 0` and `maxFeeBps: null`.
+        console.log({
+          billingMode: quote.billingMode,
+          feeSide: quote.feeSide,
+          feeMint: quote.feeMint,
+          relayerFee: quote.relayerFee,
+          minFlatFeeUnits: quote.minFlatFeeUnits,
+          feeBps: quote.feeBps,
+          maxFeeBps: quote.maxFeeBps,
+        });
+      } catch (quoteErr) {
+        console.log(`\n(Gateway sample fee quote skipped: ${formatSanitizedError(quoteErr)})`);
+      }
     }
   } catch (err) {
     console.log(`\n(Gateway info check skipped: ${formatSanitizedError(err)})`);

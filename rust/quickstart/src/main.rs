@@ -464,9 +464,11 @@ fn main() {
     println!("  ctx_hash cnry : {}", to_hex(&canary_ctx));
 
     // 5. DISCLOSURE & COMPLIANCE (MODES 1, 2, 3)
-    let mut sd: SelectiveDisclosureProof =
-        serde_json::from_str(v["modes_1_and_3"]["mode1_receipt_json"].as_str().unwrap())
-            .expect("parse Mode 1 receipt");
+    let (m1_pool_id, mut sd) = SelectiveDisclosureProof::from_canonical_json(
+        v["modes_1_and_3"]["mode1_receipt_json"].as_str().unwrap(),
+    )
+    .expect("parse canonical Mode 1 receipt");
+    assert_eq!(m1_pool_id, pool_id);
     let leaf0 = decode_hex_arr::<32>(v["forest"]["inserted_leaves_hex"][0].as_str().unwrap());
     assert!(sd.verify_against_onchain_bundle(&leaf0, None));
     sd.amount += 1;
