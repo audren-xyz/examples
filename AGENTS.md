@@ -24,7 +24,7 @@ Rules, toolchains, environment variables, and verification commands for maintain
 | Language | Toolchain Pin (Matched to CI) | How `audren` Is Resolved |
 |---|---|---|
 | **Rust** | Rust `1.97.1` (`rust-toolchain.toml`, `profile = "default"`) | `audren-client = { git = "https://github.com/audren-xyz/audren.git", branch = "main" }` pinned in `rust/Cargo.lock` |
-| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^2.0.17`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
+| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^2.0.18`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
 | **Swift** | Swift `5.10` on **macOS 13+** (`Darwin`) | Local `.package(path: ...)` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 | **Kotlin** | **JDK `21`** (Temurin) + **Gradle `9.7.1`** (no `./gradlew` wrapper) | `includeBuild` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 
