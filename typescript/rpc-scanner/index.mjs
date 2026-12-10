@@ -203,13 +203,35 @@ async function main() {
       spec: info.spec ?? null,
       protocolVersion: info.protocolVersion,
       cluster: info.cluster,
+      feeModel: info.feeModel ?? null,
+      acceptedFeeMints: info.acceptedFeeMints ?? [],
       rootsPda: info.rootsPda ?? rootsPda,
+      rootHistoryVkId: info.rootHistory?.vkId ?? null,
+      capabilities: info.capabilities ?? [],
       relayerPubkey: info.relayerPubkey,
       relayerShieldedAddress: info.relayerShieldedAddress ?? null,
       screeningEnabled: info.policy?.screeningEnabled ?? null,
       noteRentPerLeafLamports: info.rentSchedule?.noteRentPerLeafLamports ?? null,
       kemRentPerCapsuleLamports: info.rentSchedule?.kemRentPerCapsuleLamports ?? null,
     });
+    if (Array.isArray(info.capabilities) && info.capabilities.includes('fee-quote')) {
+      const quote = await gateway.getFeeQuote({
+        op: 'transfer',
+        poolId: POOL_ID,
+        mint: 'So11111111111111111111111111111111111111112',
+      });
+      console.log('=== Audren Gateway Sample Fee Quote ===');
+      // Note: in `hybrid` mode, when sponsored quota is exhausted, `/v1/fee-quote` falls back
+      // automatically to `billingMode: "self_paying"` with `feeBps: 0` and `maxFeeBps: null`.
+      console.log({
+        billingMode: quote.billingMode,
+        feeSide: quote.feeSide,
+        relayerFee: quote.relayerFee,
+        minFlatFeeUnits: quote.minFlatFeeUnits,
+        feeBps: quote.feeBps,
+        maxFeeBps: quote.maxFeeBps,
+      });
+    }
   } catch (err) {
     console.log(`\n(Gateway info check skipped: ${formatSanitizedError(err)})`);
   }

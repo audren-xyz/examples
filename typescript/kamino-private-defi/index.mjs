@@ -12,7 +12,8 @@
  *      - Redeem: `cUSDC -> USDC` (`redeemReserveCollateral` + `refreshReserve` + `EXEC_FLAG_FEE_ON_OUTPUT`)
  *   2. Kamino Vaults (`KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd`) Prime USDC Vault:
  *      - Deposit: `USDC -> Prime USDC Shares` (`deposit`, remaining account `KLEND_USDC_RESERVE` writable)
- *      - Withdraw: `Prime USDC Shares -> USDC` (`withdrawFromAvailable` + `EXEC_FLAG_FEE_ON_OUTPUT`)
+ *      - Withdraw (idle): `Prime USDC Shares -> USDC` (`withdrawFromAvailable` + `EXEC_FLAG_FEE_ON_OUTPUT`)
+ *      - Withdraw (disinvest): `Prime USDC Shares -> USDC` (`withdraw` + zero-signer `refreshReserve` pre-ix + `EXEC_FLAG_FEE_ON_OUTPUT`)
  *
  * Run (from `typescript/`):
  *   pnpm kamino-defi
@@ -62,6 +63,7 @@ const KVAULT_PRIME_USDC_STATE = '8AMY55aBV8JboErk4H4hzCsiApnxKxnFtpKi9t8qMTH';
 const KVAULT_PRIME_USDC_TOKEN_VAULT = 'GnxZi2MeZ4Kp8icDGMje1SVMcT7H6q93N4nS7PRs6cj7';
 const KVAULT_PRIME_USDC_AUTH = 'EYM1yuKbwvfDCEfqUTW4a9rJrpEEFg4dqtCd4mrs5kuj';
 const KVAULT_PRIME_USDC_SHARES_MINT = 'FFC3xZPuie63y2iq7WFz8JQg9Dxa5E1kn8FDQpE3GJ31';
+const KVAULT_PRIME_USDC_CTOKEN_VAULT = 'Gg5R7HB4WbHp7dS8Su1ozPr1XwMcUCvY6NSvyixwd32J';
 const KVAULT_GLOBAL_CONFIG = 'BKyTcUe6daNG8HbgBix2ugdRHbykG2dK9hPBBqhUyoEX';
 const KVAULT_EVENT_AUTH = '24tHwQyJJ9akVXxnvkekGfAoeUJXXS7mE6kQNioNySsK';
 
@@ -71,6 +73,7 @@ const DISC_KLEND_DEPOSIT_RESERVE_LIQUIDITY = Uint8Array.from([169, 201, 30, 126,
 const DISC_KLEND_REDEEM_RESERVE_COLLATERAL = Uint8Array.from([234, 117, 181, 125, 185, 142, 220, 29]);
 const DISC_KVAULT_DEPOSIT = Uint8Array.from([242, 35, 198, 137, 82, 225, 242, 182]);
 const DISC_KVAULT_WITHDRAW_FROM_AVAILABLE = Uint8Array.from([19, 131, 112, 155, 170, 220, 34, 57]);
+const DISC_KVAULT_WITHDRAW = Uint8Array.from([183, 18, 70, 156, 148, 109, 161, 34]);
 
 const EXAMPLE_RELAYER = 'H2JcTKgrP5Hqj7v2hTuz5u6Tt1VB8yrznotT62hhp3vY';
 
@@ -390,9 +393,25 @@ const vaultDeposit = buildAndVerifyExecFlow({
   ephFillByte: 0x26,
 });
 
-// 2b. Kamino Prime USDC Yield Vault Withdraw (Prime shares -> USDC, EXEC_FLAG_FEE_ON_OUTPUT)
+// 2b. Kamino Prime USDC Yield Vault Withdraw from idle liquidity (withdrawFromAvailable)
 const vaultWithdrawShares = 2_300_000n;
 const expectedVaultUsdcOut = 2_410_000n;
+const kvaultWithdrawBaseAccounts = [
+  { pubkey: escrowPda, isSigner: true, isWritable: false },
+  { pubkey: KVAULT_PRIME_USDC_STATE, isSigner: false, isWritable: true },
+  { pubkey: KVAULT_GLOBAL_CONFIG, isSigner: false, isWritable: false },
+  { pubkey: KVAULT_PRIME_USDC_TOKEN_VAULT, isSigner: false, isWritable: true },
+  { pubkey: KVAULT_PRIME_USDC_AUTH, isSigner: false, isWritable: false },
+  { pubkey: escrowUsdcAta, isSigner: false, isWritable: true },
+  { pubkey: USDC_MINT, isSigner: false, isWritable: true },
+  { pubkey: escrowSharesAta, isSigner: false, isWritable: true },
+  { pubkey: KVAULT_PRIME_USDC_SHARES_MINT, isSigner: false, isWritable: true },
+  { pubkey: CLASSIC_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+  { pubkey: CLASSIC_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+  { pubkey: KLEND_PROGRAM_ID, isSigner: false, isWritable: false },
+  { pubkey: KVAULT_EVENT_AUTH, isSigner: false, isWritable: false },
+  { pubkey: KVAULT_PROGRAM_ID, isSigner: false, isWritable: false },
+];
 const vaultWithdraw = buildAndVerifyExecFlow({
   inMint: KVAULT_PRIME_USDC_SHARES_MINT,
   outMint: USDC_MINT,
@@ -409,24 +428,51 @@ const vaultWithdraw = buildAndVerifyExecFlow({
   routerProg: KVAULT_PROGRAM_ID,
   routerIxData: concatBytes(DISC_KVAULT_WITHDRAW_FROM_AVAILABLE, u64le(vaultWithdrawShares)),
   routerAccounts: [
-    { pubkey: escrowPda, isSigner: true, isWritable: false },
-    { pubkey: KVAULT_PRIME_USDC_STATE, isSigner: false, isWritable: true },
-    { pubkey: KVAULT_GLOBAL_CONFIG, isSigner: false, isWritable: false },
-    { pubkey: KVAULT_PRIME_USDC_TOKEN_VAULT, isSigner: false, isWritable: true },
-    { pubkey: KVAULT_PRIME_USDC_AUTH, isSigner: false, isWritable: false },
-    { pubkey: escrowUsdcAta, isSigner: false, isWritable: true },
-    { pubkey: USDC_MINT, isSigner: false, isWritable: true },
-    { pubkey: escrowSharesAta, isSigner: false, isWritable: true },
-    { pubkey: KVAULT_PRIME_USDC_SHARES_MINT, isSigner: false, isWritable: true },
-    { pubkey: CLASSIC_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
-    { pubkey: CLASSIC_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
-    { pubkey: KLEND_PROGRAM_ID, isSigner: false, isWritable: false },
-    { pubkey: KVAULT_EVENT_AUTH, isSigner: false, isWritable: false },
-    { pubkey: KVAULT_PROGRAM_ID, isSigner: false, isWritable: false },
+    ...kvaultWithdrawBaseAccounts,
     { pubkey: KLEND_USDC_RESERVE, isSigner: false, isWritable: true },
     { pubkey: KLEND_MAIN_MARKET, isSigner: false, isWritable: false },
   ],
   ephFillByte: 0x27,
+});
+
+// 2c. Kamino Prime USDC Yield Vault Reserve-Disinvesting Withdraw (`withdraw` + zero-signer `refreshReserve` pre-ix)
+// Used when idle vault liquidity is below the withdrawal amount and funds must be disinvested from KLEND_USDC_RESERVE.
+const vaultWithdrawDisinvest = buildAndVerifyExecFlow({
+  inMint: KVAULT_PRIME_USDC_SHARES_MINT,
+  outMint: USDC_MINT,
+  assetIn: assetPrimeShares,
+  assetOut: assetUsdc,
+  vaultInAta: vaultSharesAta,
+  vaultOutAta: vaultUsdcAta,
+  escrowInAta: escrowSharesAta,
+  escrowOutAta: escrowUsdcAta,
+  amountIn: vaultWithdrawShares,
+  minAmountOut: applySlippage(expectedVaultUsdcOut - 200_000n, 100n),
+  feeOnOutput: true,
+  relayerFeeAmount: 200_000n,
+  routerProg: KVAULT_PROGRAM_ID,
+  routerIxData: concatBytes(DISC_KVAULT_WITHDRAW, u64le(vaultWithdrawShares)),
+  routerAccounts: [
+    ...kvaultWithdrawBaseAccounts,
+    // withdrawFromReserveAccounts
+    { pubkey: KVAULT_PRIME_USDC_STATE, isSigner: false, isWritable: true },
+    { pubkey: KLEND_USDC_RESERVE, isSigner: false, isWritable: true },
+    { pubkey: KVAULT_PRIME_USDC_CTOKEN_VAULT, isSigner: false, isWritable: true },
+    { pubkey: KLEND_MAIN_MARKET, isSigner: false, isWritable: false },
+    { pubkey: KLEND_MAIN_MARKET_AUTH, isSigner: false, isWritable: false },
+    { pubkey: KLEND_USDC_SUPPLY_VAULT, isSigner: false, isWritable: true },
+    { pubkey: KLEND_CUSDC_MINT, isSigner: false, isWritable: true },
+    { pubkey: CLASSIC_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+    { pubkey: SYSVAR_INSTRUCTIONS, isSigner: false, isWritable: false },
+    // outer eventAuthority + program
+    { pubkey: KVAULT_EVENT_AUTH, isSigner: false, isWritable: false },
+    { pubkey: KVAULT_PROGRAM_ID, isSigner: false, isWritable: false },
+    // remaining accounts
+    { pubkey: KLEND_USDC_RESERVE, isSigner: false, isWritable: true },
+    { pubkey: KLEND_MAIN_MARKET, isSigner: false, isWritable: false },
+  ],
+  extraWritablePubkeys: klendPreWritable,
+  ephFillByte: 0x28,
 });
 
 console.log('Audren Private Kamino Lending & Yield Vault ExecViaEscrow (Tag 0x15) verified:');
@@ -444,7 +490,7 @@ console.log({
     redeemAccounts: klendRedeem.prepared.routerAccounts.length,
     redeemFeeOnOutputFlagSet: (klendRedeem.ix.data[8] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
     redeemCtxHashHex: Buffer.from(frToBeBytes(klendRedeem.ctxHash)).toString('hex'),
-    recommendedCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 200_000 }),
+    recommendedCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 240_000 }),
   },
   kaminoVault: {
     programId: KVAULT_PROGRAM_ID,
@@ -453,10 +499,17 @@ console.log({
     depositIxBytes: vaultDeposit.ix.data.byteLength,
     depositAccounts: vaultDeposit.prepared.routerAccounts.length,
     depositCtxHashHex: Buffer.from(frToBeBytes(vaultDeposit.ctxHash)).toString('hex'),
-    withdrawIxBytes: vaultWithdraw.ix.data.byteLength,
-    withdrawAccounts: vaultWithdraw.prepared.routerAccounts.length,
-    withdrawFeeOnOutputFlagSet: (vaultWithdraw.ix.data[8] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
-    withdrawCtxHashHex: Buffer.from(frToBeBytes(vaultWithdraw.ctxHash)).toString('hex'),
-    recommendedCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 250_000 }),
+    withdrawIdleIxBytes: vaultWithdraw.ix.data.byteLength,
+    withdrawIdleAccounts: vaultWithdraw.prepared.routerAccounts.length,
+    withdrawIdleFeeOnOutputFlagSet: (vaultWithdraw.ix.data[8] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
+    withdrawIdleCtxHashHex: Buffer.from(frToBeBytes(vaultWithdraw.ctxHash)).toString('hex'),
+    withdrawDisinvestPreIx: 'refreshReserve (0 signers, base64)',
+    withdrawDisinvestIxBytes: vaultWithdrawDisinvest.ix.data.byteLength,
+    withdrawDisinvestAccounts: vaultWithdrawDisinvest.prepared.routerAccounts.length,
+    withdrawDisinvestFeeOnOutputFlagSet:
+      (vaultWithdrawDisinvest.ix.data[8] & EXEC_FLAG_FEE_ON_OUTPUT) !== 0,
+    withdrawDisinvestCtxHashHex: Buffer.from(frToBeBytes(vaultWithdrawDisinvest.ctxHash)).toString('hex'),
+    recommendedDepositOrIdleWithdrawCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 280_000 }),
+    recommendedDisinvestWithdrawCuLimit: recommendedExecViaEscrowCuLimit({ routerCuLimit: 360_000 }),
   },
 });

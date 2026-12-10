@@ -151,7 +151,7 @@ async function main() {
   const liveRpcUrl = (process.env.SOLANA_RPC_URL ?? process.env.AUDREN_RPC_URL)?.trim();
   if ((liveHeader && !liveRpcUrl) || (!liveHeader && liveRpcUrl)) {
     throw new Error(
-      'Live RPC verification mode requires BOTH AUDREN_HOLDINGS_HEADER and SOLANA_RPC_URL (or AUDREN_RPC_URL) plus AUDREN_CHALLENGE_HEX. Unset both to run the offline mock fixture.',
+      'Live RPC verification mode requires BOTH AUDREN_HOLDINGS_HEADER and SOLANA_RPC_URL (or AUDREN_RPC_URL) plus AUDREN_VERIFIER_DOMAIN and AUDREN_CHALLENGE_HEX. Unset both to run the offline mock fixture.',
     );
   }
   if (liveHeader && liveRpcUrl) {
