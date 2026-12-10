@@ -17,7 +17,7 @@
   <a href="https://audren.xyz/developers/"><img src="https://img.shields.io/badge/docs-audren.xyz%2Fdevelopers-C83E2B" alt="Developers Docs" /></a>
 </p>
 
-Standardized, runnable examples across all **4 official Audren SDKs — Rust, TypeScript (`@audren-xyz/sdk@2.0.2` + BLS12-381 WASM prover), Swift (iOS/macOS), and Kotlin (Android/JVM)**. Hash-based note ownership, hybrid post-quantum confidentiality for supported recipient memos, and classical BLS12-381 spend soundness.
+Standardized, runnable examples across all **4 official Audren SDKs — Rust, TypeScript (`@audren-xyz/sdk@2.0.3` + BLS12-381 WASM prover), Swift (iOS/macOS), and Kotlin (Android/JVM)**. Hash-based note ownership, hybrid post-quantum confidentiality for supported recipient memos, and classical BLS12-381 spend soundness.
 
 The 4 parity quickstarts execute the exact same **6 core building blocks** (Keys, dual `aud1...` / `audpq1...` addresses & `DefiSessionKeypair`; all canonical `audren_pq1_*` PDAs including `GlobalRootHistory`, `TreeState`, `PoolGuardian`, `VaultGuard`, `KemKeyRegistry` & `RootCheckpoint`; `106 B` memos + `1,120 B` CFRG X-Wing capsules & zero-indexer `CompactWalletStore`; real `192 B` BLS12-381 Groth16 proving & instructions `0x10..=0x19` + `ctx_hash`es; Mode 1 Selective Disclosure, Mode 2 `FullViewingKey` & Mode 3 Live BLS12-381 ZK Proof of Holdings; and Gateway / `ExecViaEscrow` helpers) and are verified in CI for **100% byte-for-byte canonical stdout parity across all 4 languages**.
 

@@ -119,12 +119,14 @@ fn build_mock_tree_and_roots(
     // Slot entry 0: a_global(48) | slot(8)
     rh_buf[RT_OFF_SLOT_RING..RT_OFF_SLOT_RING + 48].copy_from_slice(&a_global);
     rh_buf[RT_OFF_SLOT_RING + 48..RT_OFF_SLOT_RING + 56].copy_from_slice(&latest_slot.to_le_bytes());
-    // Epoch entry 0: a_global(48) | sha256_root(32) | slot(8) | bundle_count(8)
+    // Epoch entry 0: a_global(48) | sha256_root(32) | slot(8) | reserved(8 zero bytes)
     rh_buf[RT_OFF_EPOCH_RING..RT_OFF_EPOCH_RING + 48].copy_from_slice(&a_global);
     rh_buf[RT_OFF_EPOCH_RING + 48..RT_OFF_EPOCH_RING + 80].copy_from_slice(&sha256_root);
     rh_buf[RT_OFF_EPOCH_RING + 80..RT_OFF_EPOCH_RING + 88]
         .copy_from_slice(&latest_slot.to_le_bytes());
-    rh_buf[RT_OFF_EPOCH_RING + 88..RT_OFF_EPOCH_RING + 96].copy_from_slice(&n.to_le_bytes());
+    rh_buf[RT_OFF_EPOCH_RING + 88..RT_OFF_EPOCH_RING + 96].copy_from_slice(&0u64.to_le_bytes());
+    let decoded_roots = GlobalRootHistory::decode(&rh_buf).expect("decode GlobalRootHistory");
+    assert_eq!(decoded_roots.epoch_ring[0].slot, latest_slot);
 
     (tree_buf, rh_buf)
 }

@@ -213,9 +213,11 @@ function buildSyntheticOnChainState({ poolId, bundleLeafFr, bundleLeafBe, memo10
   rootsRaw.set(aGlobal, RT_OFF_EPOCH_RING);
   rootsRaw.set(sha256Root, RT_OFF_EPOCH_RING + 48);
   rdv.setBigUint64(RT_OFF_EPOCH_RING + 80, slot, true);
-  rdv.setBigUint64(RT_OFF_EPOCH_RING + 88, 1n, true);
+  rdv.setBigUint64(RT_OFF_EPOCH_RING + 88, 0n, true);
 
-  return { bundlePage, memoPage, kemPage, treeRaw, rootHistory: decodeGlobalRootHistory(rootsRaw) };
+  const rootHistory = decodeGlobalRootHistory(rootsRaw);
+  assert.equal(rootHistory.epochRing[0].slot, slot);
+  return { bundlePage, memoPage, kemPage, treeRaw, rootHistory };
 }
 
 function main() {
