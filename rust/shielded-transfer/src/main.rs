@@ -33,7 +33,10 @@ use audren_client::{
         recommended_cu_limit_deposit, try_build_deposit, AudrenInstruction, DepositParams,
     },
     keys::{encrypt_self_note_memo_with_payment_id, AudrenKeys},
-    pda::{derive_ata, derive_pool_pda, derive_roots_pda, derive_tree_pda, derive_vault_auth_pda},
+    pda::{
+        derive_ata, derive_pool_pda, derive_rent_vault_pda, derive_roots_pda, derive_tree_pda,
+        derive_vault_auth_pda,
+    },
 };
 use base64::Engine as _;
 use rand::RngCore;
@@ -130,14 +133,16 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let (pool_pda, _) = derive_pool_pda(&program_id, pool_id);
     let (roots_pda, _) = derive_roots_pda(&program_id, pool_id);
-    let (tree_pda, _) = derive_tree_pda(&program_id, pool_id);
+    let (tree_pda, tree_bump) = derive_tree_pda(&program_id, pool_id);
+    let (_rent_vault_pda, rent_bump) = derive_rent_vault_pda(&program_id, pool_id);
     let (vault_auth_pda, _) = derive_vault_auth_pda(&program_id, pool_id);
     let vault_wsol_ata = derive_ata(&vault_auth_pda, &token_prog, &wsol_mint);
 
-    // Simulate a physically reachable Pool #0 TreeState at 90%+ lookahead (305 deposits + 5
-    // two-output private transfers = 310 bundles in BundlePage #0 [>= 286/318], 310 siblings,
-    // 315 memos [page 3 offset 75 >= 72/80], 10 nullifiers) with canonical Regular Redundant
-    // Binary Forest digits reconciling exactly to `310` bundles (`sum(digits[i] * 2^i) == 310`).
+    // Simulate a physically reachable Pool #0 TreeState within epoch 0 at 90%+ lookahead
+    // (305 deposits + 5 two-output private transfers = 310 bundles in BundlePage #0 [>= 286/318],
+    // 5 siblings [only Transact/ExecViaEscrow append siblings; Deposits append none],
+    // 315 memos [page 3 offset 75 >= 72/80], 10 nullifiers, epoch-0 pre-rollover stable state)
+    // with canonical Regular Redundant Binary Forest digits reconciling to `310` bundles.
     let mut digits = [0u8; FOREST_HEIGHT];
     let mut subroot_count = 0u64;
     for _ in 0..310u64 {
@@ -152,19 +157,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let tree = TreeStateHeader {
         version: PROTOCOL_VERSION,
-        bump: 255,
-        rent_bump: 254,
+        bump: tree_bump,
+        rent_bump,
         pool_id,
         next_bundle_index: 310,
-        next_sibling_index: 310,
+        next_sibling_index: 5,
         next_memo_index: 315,
         next_kem_index: 0,
         nf_count: 10,
         subroot_count,
         stable_epoch_id: 0,
-        stable_bundle_index: 310,
+        stable_bundle_index: 0,
         digits,
-        stable_digits: digits,
+        stable_digits: [0u8; FOREST_HEIGHT],
     };
     let existing_pages = BTreeSet::new();
     let roll = compute_page_rollovers(&tree, 1, 0, 1, 0, 0, true);
