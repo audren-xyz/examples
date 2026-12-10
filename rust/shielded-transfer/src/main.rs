@@ -5,7 +5,8 @@
 //!
 //! Compiles and signs a canonical Solana Transaction v1 (`0x81`, `4,096 B`, inline `TransactionConfig`)
 //! with calibrated tight Compute Unit limits (`recommended_cu_limit_deposit`), automatically
-//! prepending idempotent `OpenPage` (`0x11`) pre-instructions at page rollover / `>= 90%` lookahead
+//! prepending idempotent `OpenPage` (`0x11`) pre-instructions at page rollover and per-kind lookahead
+//! (`286/318` bundle & subroot, `47/53` sibling, `72/80` memo, `540/600` nullifier, `6/9` KEM)
 //! via `build_auto_open_page_ixs_with_options` ahead of unified `Deposit` (`0x12`,
 //! `DEPOSIT_FLAG_NATIVE_SOL` -> atomic `SyncNative` WSOL + inline `GlobalRootHistory` update for
 //! instant spendability upon confirmation with zero cranks).
