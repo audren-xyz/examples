@@ -261,7 +261,7 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 [[package]]
 name = "audren-circuits"
 version = "2.0.0"
-source = "git+https://github.com/audren-xyz/audren.git?branch=main#e131d1afb08712a6e4d5dc3b46e9a47d41979987"
+source = "git+https://github.com/audren-xyz/audren.git?branch=main#b11396ea9487039d77a7b0ba8fd6879ef6fc9a76"
 dependencies = [
  "ark-bls12-381",
  "ark-ec",
@@ -287,7 +287,7 @@ dependencies = [
 [[package]]
 name = "audren-client"
 version = "2.0.0"
-source = "git+https://github.com/audren-xyz/audren.git?branch=main#e131d1afb08712a6e4d5dc3b46e9a47d41979987"
+source = "git+https://github.com/audren-xyz/audren.git?branch=main#b11396ea9487039d77a7b0ba8fd6879ef6fc9a76"
 dependencies = [
  "ark-bls12-381",
  "ark-ec",
@@ -313,7 +313,7 @@ dependencies = [
 [[package]]
 name = "audren-core"
 version = "2.0.0"
-source = "git+https://github.com/audren-xyz/audren.git?branch=main#e131d1afb08712a6e4d5dc3b46e9a47d41979987"
+source = "git+https://github.com/audren-xyz/audren.git?branch=main#b11396ea9487039d77a7b0ba8fd6879ef6fc9a76"
 
 [[package]]
 name = "audren-example-institutional-audit"
