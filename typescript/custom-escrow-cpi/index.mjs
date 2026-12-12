@@ -329,13 +329,15 @@ const v1Wire = serializeV1Transaction(v1Msg, [new Uint8Array(64).fill(0x01)]);
 assert.equal(v1Msg.messageBytes[0], SOLANA_TX_V1_PREFIX);
 assert.ok(v1Wire.byteLength <= SOLANA_TX_V1_MAX_SIZE, 'must fit in 1 Transaction v1');
 
-// 5. Mocked offline AudrenGatewayClient 202 sent_unconfirmed -> idempotent retry (0 re-proves!)
+// 5. Mocked offline AudrenGatewayClient 202 sent_unconfirmed -> bounded idempotent retry loop (0 re-proves!)
+//    Real gateways may return multiple 202 sent_unconfirmed responses while cron/RPC confirmation
+//    reconciles; poll with the exact identical payload until status === 'confirmed' or timeout.
 const mockSig = base58Encode(new Uint8Array(64).fill(0x88));
 assert.equal(isValidSolanaTxId(mockSig), true);
 let submitCalls = 0;
 const mockFetch = async () => {
   submitCalls += 1;
-  if (submitCalls === 1) {
+  if (submitCalls < 3) {
     return new Response(
       JSON.stringify({
         ok: true,
@@ -372,11 +374,15 @@ const payload = {
   preInstructions: [customRefreshPreIxWire],
   computeUnitLimit: cuLimit,
 };
-const first = await gw.submitRelayedInstruction(payload);
-assert.equal(first.status, 'sent_unconfirmed');
-const retry = await gw.submitRelayedInstruction(payload);
-assert.equal(retry.status, 'confirmed');
-assert.equal(retry.signature, first.signature);
+let result = await gw.submitRelayedInstruction(payload);
+const firstSig = result.signature;
+const MAX_RETRIES = 4;
+for (let attempt = 0; result.status === 'sent_unconfirmed' && attempt < MAX_RETRIES; attempt++) {
+  result = await gw.submitRelayedInstruction(payload);
+  assert.equal(result.signature, firstSig);
+}
+assert.equal(result.status, 'confirmed');
+assert.equal(submitCalls, 3);
 
 console.log('Vendor-neutral Custom ExecViaEscrow (0x15) CPI verified end-to-end (offline WASM):', {
   audrenProgramId: AUDREN_PROGRAM_ID,
@@ -391,6 +397,6 @@ console.log('Vendor-neutral Custom ExecViaEscrow (0x15) CPI verified end-to-end 
   txV1MaxBytes: SOLANA_TX_V1_MAX_SIZE,
   recommendedCuLimit: cuLimit,
   gatewaySubmitAttempts: submitCalls,
-  gatewayFinalStatus: retry.status,
-  validTxId: isValidSolanaTxId(retry.signature),
+  gatewayFinalStatus: result.status,
+  validTxId: isValidSolanaTxId(result.signature),
 });
