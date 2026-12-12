@@ -4,6 +4,7 @@ members = [
     "quickstart",
     "shielded-transfer",
     "institutional-audit",
+    "custom-escrow-cpi",
 ]
 
 [profile.dev.package.ark-ff]

@@ -47,7 +47,7 @@ jobs:
           workspaces: |
             examples/rust -> target
             audren -> target
-      - name: Check & run Rust examples (quickstart, institutional-audit, shielded-transfer)
+      - name: Check & run Rust examples (quickstart, institutional-audit, shielded-transfer, custom-escrow-cpi)
         env:
           AUDREN_REPO_DIR: ${{ github.workspace }}/audren
         run: |
@@ -56,6 +56,7 @@ jobs:
           cargo run --release --quiet --manifest-path examples/rust/Cargo.toml -p audren-example-quickstart | tee /tmp/out-rust.txt
           cargo run --release --quiet --manifest-path examples/rust/Cargo.toml -p audren-example-institutional-audit
           cargo run --quiet --manifest-path examples/rust/Cargo.toml -p audren-example-shielded-transfer
+          cargo run --release --quiet --manifest-path examples/rust/Cargo.toml -p audren-example-custom-escrow-cpi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           version: 10
@@ -69,6 +70,7 @@ jobs:
           set -euo pipefail
           pnpm --dir examples/typescript install --frozen-lockfile
           pnpm --dir examples/typescript --silent quickstart | tee /tmp/out-ts.txt
+          pnpm --dir examples/typescript custom-escrow-cpi
           pnpm --dir examples/typescript merchant-invoicing
           pnpm --dir examples/typescript bearer-notes
           pnpm --dir examples/typescript holdings-proof

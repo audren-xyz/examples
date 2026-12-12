@@ -17,7 +17,7 @@
   <a href="https://audren.xyz/developers/"><img src="https://img.shields.io/badge/docs-audren.xyz%2Fdevelopers-C83E2B" alt="Developers Docs" /></a>
 </p>
 
-Standardized, runnable examples across all **4 official Audren SDKs — Rust, TypeScript (`@audren-xyz/sdk@2.0.28` + BLS12-381 WASM prover), Swift (iOS/macOS), and Kotlin (Android/JVM)**. Hash-based note ownership, hybrid post-quantum confidentiality for supported recipient memos, and classical BLS12-381 spend soundness.
+Standardized, runnable examples across all **4 official Audren SDKs — Rust (plus `#![no_std]` `audren-cpi`), TypeScript (`@audren-xyz/sdk@2.0.29` + BLS12-381 WASM prover), Swift (iOS/macOS, `138` UniFFI exports), and Kotlin (Android/JVM, `138` UniFFI exports)**. Hash-based note ownership, hybrid post-quantum confidentiality for supported recipient memos, and classical BLS12-381 spend soundness.
 
 The 4 parity quickstarts execute the exact same **6 core building blocks** (Keys, dual `aud1...` / `audpq1...` addresses & `DefiSessionKeypair`; all canonical `audren_pq1_*` PDAs including `GlobalRootHistory`, `TreeState`, `PoolGuardian`, `VaultGuard`, `KemKeyRegistry` & `RootCheckpoint`; `106 B` memos + `1,120 B` CFRG X-Wing capsules & zero-indexer `CompactWalletStore`; real `192 B` BLS12-381 Groth16 proving & 5 core instruction builders (`OpenPage` `0x11`, `Deposit` `0x12`, `RegisterKemKey` `0x13`, `Transact` `0x14`, `ArchiveRoot` `0x19`) + `ctx_hash`es — for all 10 instructions `0x10..=0x19` including `InitPool`, `ExecViaEscrow`, `SetPaused`, `UpdatePool`, and `TripSoundnessCanary`, see [`spec/test-vectors.json`](https://github.com/audren-xyz/audren/blob/main/spec/test-vectors.json) and the LiteSVM suites in [`audren-xyz/audren`](https://github.com/audren-xyz/audren); Mode 1 Selective Disclosure, Mode 2 `FullViewingKey` & Mode 3 BLS12-381 ZK Proof of Holdings (offline fixture cryptographic verification across all 4 quickstarts; see [`typescript/holdings-proof`](./typescript/holdings-proof) for live Solana RPC end-to-end verification); and Gateway / `ExecViaEscrow` helpers) and are verified in CI for **100% byte-for-byte canonical stdout parity across all 4 languages**.
 
@@ -29,17 +29,28 @@ For full engineering rules, toolchain pins, and all environment variables, see [
 - **Canonical `TreeState` `#0` PDA (`audren_pq1_tree`):** `5ruVXDhuhbnZTeRFYcQKCEvaD6vCvmDqYQavZjfNGFFz` (`4,816 B` `AUDQTR01`, unified `H = 26` Regular Redundant Binary Forest, `52` peaks, `100,663,295` bundle capacity)
 - **Canonical Vault Authority `#0` PDA (`audren_pq1_vault_auth`):** `L4q7Lav7xFgpVH6Tr2LhLAD1nGpcLBagUgmzGHVWH3P`
 - **Core Protocol & 4 Official SDKs:** [`audren-xyz/audren`](https://github.com/audren-xyz/audren)
-- **Open-Source Gateway v1 Reference (`audren-gateway/v1`, 100% optional):** [`audren-xyz/gateway`](https://github.com/audren-xyz/gateway) — self-hostable Cloudflare Workers reference, published runtime-agnostic [`@audren-xyz/gateway-core`](https://www.npmjs.com/package/@audren-xyz/gateway-core) (`2.0.24` on npm; Node `>= 22.13` / Bun / Deno), OpenAPI 3.1 contract, 24-check conformance CLI, and signed OFAC screening publisher. Using any Gateway is strictly optional: users can submit single-transaction Solana Transaction v1 (`0x81`, `4,096 B`) transactions directly with their own wallet or via a one-time burner wallet.
+- **Open-Source Gateway v1 Reference (`audren-gateway/v1`, 100% optional):** [`audren-xyz/gateway`](https://github.com/audren-xyz/gateway) — self-hostable Cloudflare Workers reference, published runtime-agnostic [`@audren-xyz/gateway-core`](https://www.npmjs.com/package/@audren-xyz/gateway-core) (`2.0.25` on npm; Node `>= 22.13` / Bun / Deno), OpenAPI 3.1 contract, 24-check conformance CLI, and signed OFAC screening publisher. Using any Gateway is strictly optional: users can submit single-transaction Solana Transaction v1 (`0x81`, `4,096 B`) transactions directly with their own wallet or via a one-time burner wallet.
+- **Empirical Scaling & Architecture Record:** [`docs/ENGINEERING_REVIEW.md`](https://github.com/audren-xyz/audren/blob/main/docs/ENGINEERING_REVIEW.md)
 - **Canonical Conformance Vectors:** [`spec/test-vectors.json`](https://github.com/audren-xyz/audren/blob/main/spec/test-vectors.json)
 
-## Standardized 6-Building-Block Quickstarts (All 4 Languages)
+## Complete Runnable Examples Matrix
 
-| Language | Quickstart Path | Official SDK Consumed | Additional Examples |
+| Example | Language | Mode / Proof Scope | What It Demonstrates |
 | --- | --- | --- | --- |
-| **Rust** | [`rust/quickstart`](./rust/quickstart) | `audren-client` (re-exporting `audren-core` & `audren-circuits`) | [`rust/shielded-transfer`](./rust/shielded-transfer) (offline Native SOL `Deposit` `0x12` + zero-crank auto-`OpenPage` `0x11` + Solana Transaction v1 `0x81`), [`rust/institutional-audit`](./rust/institutional-audit) (Mode 1 Selective Disclosure, Mode 2 `FullViewingKey` & Mode 3 BLS12-381 ZK Holdings `>= 20 SOL` offline fixture); for on-chain Solana program CPIs (`#![no_std]` Pinocchio / Anchor / `solana-program`), see [`crates/audren-cpi`](https://github.com/audren-xyz/audren/tree/main/crates/audren-cpi) and [`tests/mock-cpi-caller`](https://github.com/audren-xyz/audren/tree/main/tests/mock-cpi-caller) |
-| **TypeScript** | [`typescript/quickstart`](./typescript/quickstart) | `@audren-xyz/sdk` + `@audren-xyz/sdk/prover` (BLS12-381 WASM) | [`typescript/merchant-invoicing`](./typescript/merchant-invoicing) (private merchant checkout on isolated `#2 Merchant` sub-account, `audren:` URI + `106 B` AEAD memo + `1,120 B` X-Wing capsule, Mode 2 FVK order reconciliation, Mode 1 receipt without leaking private memo text), [`typescript/bearer-notes`](./typescript/bearer-notes) (`audren-bearer/v2` portable bearer links with PQ-symmetric memos `audb1...`, `#fragment`-only URIs, decoy-padded inspection & owner-aware `0 B` `NullifierPDA` dust-griefing defense, real `192 B` BLS12-381 Groth16 economy `omitNf1` claim proof), [`typescript/holdings-proof`](./typescript/holdings-proof) (Mode 3 `audren-balance-proof/v2`: token ownership `>= 1`, 4-note `>= 20 SOL` threshold, and multi-asset `SOL + USDC` portfolio proved in WASM & verified in pure JS `@noble/curves/bls12-381` against an offline mock fixture or live Solana RPC), [`typescript/rpc-scanner`](./typescript/rpc-scanner) (zero-indexer `CompactWalletStore` + `TreeState` + `GlobalRootHistory` RPC sync with HRW decoys + live Gateway `getInfo` & `getFeeQuote` hybrid fallback inspection), [`typescript/private-swap`](./typescript/private-swap) (`ExecViaEscrow` `0x15` + multi-aggregator `AudrenSwapRouter.fromEnv` across Jupiter / DFlow / OKX / Titan / Bedrock / bloXroute), [`typescript/kamino-private-defi`](./typescript/kamino-private-defi) (Kamino Lending supply/redeem & Kamino Prime USDC Yield Vault deposit, idle withdraw, and reserve-disinvesting withdraw via `ExecViaEscrow` `0x15`) |
-| **Swift (iOS / macOS)** | [`swift/quickstart`](./swift/quickstart) | `AudrenSDK` (`packages/swift` via UniFFI) | — |
-| **Kotlin (Android / JVM)** | [`kotlin/quickstart`](./kotlin/quickstart) | `xyz.audren.sdk` (`packages/kotlin` via UniFFI + JNA) | — |
+| [`rust/quickstart`](./rust/quickstart) | Rust (`audren-client`) | Conformance (real native BLS12-381 proof) | Canonical 6 building blocks (`Rust == TS == Swift == Kotlin` byte-for-byte parity) |
+| [`typescript/quickstart`](./typescript/quickstart) | TypeScript (`@audren-xyz/sdk@2.0.29`) | Conformance (real WASM BLS12-381 proof) | Canonical 6 building blocks (`Rust == TS == Swift == Kotlin` byte-for-byte parity) |
+| [`swift/quickstart`](./swift/quickstart) | Swift (`AudrenSDK`, `138` UniFFI exports) | Conformance (real native BLS12-381 proof) | Canonical 6 building blocks (`Rust == TS == Swift == Kotlin` byte-for-byte parity) |
+| [`kotlin/quickstart`](./kotlin/quickstart) | Kotlin (`xyz.audren.sdk`, `138` UniFFI exports) | Conformance (real native BLS12-381 proof) | Canonical 6 building blocks (`Rust == TS == Swift == Kotlin` byte-for-byte parity) |
+| [`typescript/custom-escrow-cpi`](./typescript/custom-escrow-cpi) | TypeScript | Offline (real WASM BLS12-381 proof) | **Vendor-neutral custom Solana program** `ExecViaEscrow` (`0x15`) + pre-prove `checkGatewayPreIxCompatibility` + Direct Self-Pay Tx v1 + mocked `202` idempotent Gateway retry |
+| [`rust/custom-escrow-cpi`](./rust/custom-escrow-cpi) | Rust (`audren-client` + `audren-cpi`) | Offline (real native BLS12-381 proof) | **Vendor-neutral custom Solana program** outbound `ExecViaEscrow` (`0x15`) + inbound `#![no_std]` `audren-cpi` `Deposit` (`SEPARATE_RENT_PAYER \| DYNAMIC_MEMO \| X-Wing KEM`) |
+| [`rust/shielded-transfer`](./rust/shielded-transfer) | Rust | Offline Tx v1 builder | Native SOL `Deposit` (`0x12`) + zero-crank auto-`OpenPage` (`0x11`) + Solana Transaction v1 (`0x81`) |
+| [`rust/institutional-audit`](./rust/institutional-audit) | Rust | Offline (real native Mode 3 proof) | Mode 1 Selective Disclosure, Mode 2 `FullViewingKey` & Mode 3 BLS12-381 ZK Holdings (`>= 20 SOL`) |
+| [`typescript/merchant-invoicing`](./typescript/merchant-invoicing) | TypeScript | Offline | Isolated `#2 Merchant` sub-account checkout, `audren:` URI + `106 B` AEAD memo + `1,120 B` X-Wing capsule, Mode 2 FVK reconciliation & Mode 1 receipt |
+| [`typescript/bearer-notes`](./typescript/bearer-notes) | TypeScript | Offline (real WASM BLS12-381 proof) | `audren-bearer/v2` (`audb1...`, `#fragment`-only URIs, PQ-symmetric memos, decoy inspection, owner-aware `NullifierPDA` check, economy `omitNf1` claim proof) |
+| [`typescript/holdings-proof`](./typescript/holdings-proof) | TypeScript | Offline WASM or **Live Solana RPC** | Mode 3 `audren-balance-proof/v2` (`>= 1`, 4-note `>= 20 SOL`, multi-asset `SOL + USDC` portfolio) verified in pure JS `@noble/curves/bls12-381` |
+| [`typescript/rpc-scanner`](./typescript/rpc-scanner) | TypeScript | **Live Solana RPC & Gateway** | Zero-indexer `CompactWalletStore` + `TreeState` + `GlobalRootHistory` sync with HRW decoys + live Gateway `getInfo` & `getFeeQuote` hybrid fallback |
+| [`typescript/private-swap`](./typescript/private-swap) | TypeScript | Offline or **Live Aggregator Quote** | Multi-aggregator `AudrenSwapRouter.fromEnv` (Jupiter, DFlow, OKX, Titan, Bedrock, bloXroute) reference swap planning |
+| [`typescript/kamino-private-defi`](./typescript/kamino-private-defi) | TypeScript | Offline (placeholder proof wire check) | Reference Kamino Lending (`USDC <-> cUSDC`) & Kamino Prime USDC Vault `ExecViaEscrow` (`0x15`) Tx v1 wire assembly |
 
 ## Prerequisites & Quickstart
 
@@ -61,6 +72,7 @@ git clone https://github.com/audren-xyz/examples.git
   cargo run --release --manifest-path rust/Cargo.toml -p audren-example-quickstart
   cargo run --release --manifest-path rust/Cargo.toml -p audren-example-institutional-audit
   cargo run --manifest-path rust/Cargo.toml -p audren-example-shielded-transfer
+  cargo run --release --manifest-path rust/Cargo.toml -p audren-example-custom-escrow-cpi
 )
 ```
 
@@ -69,6 +81,7 @@ git clone https://github.com/audren-xyz/examples.git
 ```bash
 pnpm --dir examples/typescript install --frozen-lockfile
 pnpm --dir examples/typescript quickstart
+pnpm --dir examples/typescript custom-escrow-cpi
 pnpm --dir examples/typescript merchant-invoicing
 pnpm --dir examples/typescript bearer-notes
 pnpm --dir examples/typescript holdings-proof

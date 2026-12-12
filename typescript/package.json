@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@audren-xyz/sdk": "^2.0.28"
+    "@audren-xyz/sdk": "^2.0.29"
   },
   "scripts": {
     "quickstart": "node quickstart/index.mjs",
@@ -14,6 +14,7 @@
     "scan:smoke": "node rpc-scanner/smoke-test.mjs",
     "swap-plan": "node private-swap/index.mjs",
     "kamino-defi": "node kamino-private-defi/index.mjs",
+    "custom-escrow-cpi": "node custom-escrow-cpi/index.mjs",
     "holdings-proof": "node holdings-proof/index.mjs"
   }
 }

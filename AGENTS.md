@@ -15,7 +15,7 @@ Rules, toolchains, environment variables, and verification commands for maintain
   - `RentVault` `#0` (`audren_pq1_rent_vault`): `GoMg1s9FCPuybetsGzbhQDdtDPQkV3MXhxHDA1ve2Mhq` (`AUDQRV01`, `16 B`)
   - `VaultAuth` `#0` (`audren_pq1_vault_auth`): `L4q7Lav7xFgpVH6Tr2LhLAD1nGpcLBagUgmzGHVWH3P`
   - `PoolGuardian` `#0` (`audren_pq1_guardian`): `FfgzoZDVPiVBAxU24wouZMbY6sMqK1eCaWU5z9KLY9Ye` (`AUDQGD01`, `64 B`)
-- **Radical Cryptographic Honesty:** Hash-based note ownership, hybrid post-quantum confidentiality for supported recipient memos, and classical BLS12-381 spend soundness.
+- **Radical Cryptographic Honesty:** Hash-based note ownership, hybrid post-quantum confidentiality for supported recipient memos, and classical BLS12-381 spend soundness. For empirical scaling, contention, rent, and Solana PQ design boundaries, read [`audren-xyz/audren/docs/ENGINEERING_REVIEW.md`](https://github.com/audren-xyz/audren/blob/main/docs/ENGINEERING_REVIEW.md) and [`audren-xyz/audren/docs/CRYPTOGRAPHIC_RESPONSE.md`](https://github.com/audren-xyz/audren/blob/main/docs/CRYPTOGRAPHIC_RESPONSE.md).
 - **Solana Transaction Version 1 (`0x81`):** Build, sign, and serialize Solana transactions using Transaction Version 1 (`0x81`, `4,096 B`, inline `TransactionConfig`) — zero ALTs required.
 - **Secret Hygiene:** Never commit private RPC URLs, API keys, seed phrases, or keypairs. Use deterministic seeds only in offline conformance/demo examples and OS CSPRNG / env-driven keypairs in live scripts.
 
@@ -24,7 +24,7 @@ Rules, toolchains, environment variables, and verification commands for maintain
 | Language | Toolchain Pin (Matched to CI) | How `audren` Is Resolved |
 |---|---|---|
 | **Rust** | Rust `1.97.1` (`rust-toolchain.toml`, `profile = "default"`) | `audren-client = { git = "https://github.com/audren-xyz/audren.git", branch = "main" }` pinned in `rust/Cargo.lock` |
-| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^2.0.28`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
+| **TypeScript** | Node `22+`, **`pnpm 10`** | Published [`@audren-xyz/sdk`](https://www.npmjs.com/package/@audren-xyz/sdk) (`^2.0.29`) from npm (upgrade from inside `examples/` via `CI=1 npx --yes pnpm@10 --dir typescript update @audren-xyz/sdk --latest`) |
 | **Swift** | Swift `5.10` on **macOS 13+** (`Darwin`) | Local `.package(path: ...)` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 | **Kotlin** | **JDK `21`** (Temurin) + **Gradle `9.7.1`** (no `./gradlew` wrapper) | `includeBuild` via `AUDREN_REPO_DIR` (default `../audren`) + `AUDREN_FFI_LIB_DIR` (`cargo build -p audren-ffi --release`) |
 
@@ -59,15 +59,17 @@ export AUDREN_REPO_DIR="$(pwd)/audren"
 # 1. Build native libaudren_ffi
 (cd audren && cargo build -p audren-ffi --release)
 
-# 2. Rust clippy & all 3 Rust examples
+# 2. Rust clippy & all 4 Rust examples
 (cd examples && cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings)
 (cd examples && cargo run --release --quiet --manifest-path rust/Cargo.toml -p audren-example-quickstart) > /tmp/out-rust.txt
 (cd examples && cargo run --release --quiet --manifest-path rust/Cargo.toml -p audren-example-institutional-audit)
 (cd examples && cargo run --quiet --manifest-path rust/Cargo.toml -p audren-example-shielded-transfer)
+(cd examples && cargo run --release --quiet --manifest-path rust/Cargo.toml -p audren-example-custom-escrow-cpi)
 
 # 3. TypeScript examples (including BLS12-381 WASM Groth16 prover & Mode 3 holdings proof)
 pnpm --dir examples/typescript install --frozen-lockfile
 pnpm --dir examples/typescript --silent quickstart > /tmp/out-ts.txt
+pnpm --dir examples/typescript custom-escrow-cpi
 pnpm --dir examples/typescript merchant-invoicing
 pnpm --dir examples/typescript bearer-notes
 pnpm --dir examples/typescript holdings-proof

@@ -261,7 +261,7 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 [[package]]
 name = "audren-circuits"
 version = "2.0.0"
-source = "git+https://github.com/audren-xyz/audren.git?branch=main#a7dc48df56197a73ca07bc3b8e9bc1482586baa7"
+source = "git+https://github.com/audren-xyz/audren.git?branch=main#2e109aa214ce5dc13f891bf2b7b830f55acf5e89"
 dependencies = [
  "ark-bls12-381",
  "ark-ec",
@@ -287,7 +287,7 @@ dependencies = [
 [[package]]
 name = "audren-client"
 version = "2.0.0"
-source = "git+https://github.com/audren-xyz/audren.git?branch=main#a7dc48df56197a73ca07bc3b8e9bc1482586baa7"
+source = "git+https://github.com/audren-xyz/audren.git?branch=main#2e109aa214ce5dc13f891bf2b7b830f55acf5e89"
 dependencies = [
  "ark-bls12-381",
  "ark-ec",
@@ -313,7 +313,26 @@ dependencies = [
 [[package]]
 name = "audren-core"
 version = "2.0.0"
-source = "git+https://github.com/audren-xyz/audren.git?branch=main#a7dc48df56197a73ca07bc3b8e9bc1482586baa7"
+source = "git+https://github.com/audren-xyz/audren.git?branch=main#2e109aa214ce5dc13f891bf2b7b830f55acf5e89"
+
+[[package]]
+name = "audren-cpi"
+version = "2.0.0"
+source = "git+https://github.com/audren-xyz/audren.git?branch=main#2e109aa214ce5dc13f891bf2b7b830f55acf5e89"
+dependencies = [
+ "audren-core",
+]
+
+[[package]]
+name = "audren-example-custom-escrow-cpi"
+version = "2.0.0"
+dependencies = [
+ "ark-bls12-381",
+ "audren-client",
+ "audren-cpi",
+ "rand 0.8.8",
+ "solana-address",
+]
 
 [[package]]
 name = "audren-example-institutional-audit"

@@ -1,0 +1,12 @@
+[package]
+name = "audren-example-custom-escrow-cpi"
+version = "2.0.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[dependencies]
+ark-bls12-381 = "0.5"
+audren-client = { git = "https://github.com/audren-xyz/audren.git", branch = "main" }
+audren-cpi = { git = "https://github.com/audren-xyz/audren.git", branch = "main", default-features = false }
+rand = "0.8.5"
+solana-address = { version = "~2.7.0", features = ["curve25519", "std"] }
