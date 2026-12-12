@@ -17,7 +17,7 @@
   <a href="https://audren.xyz/developers/"><img src="https://img.shields.io/badge/docs-audren.xyz%2Fdevelopers-C83E2B" alt="Developers Docs" /></a>
 </p>
 
-Standardized, runnable examples across all **4 official Audren SDKs — Rust (plus `#![no_std]` `audren-cpi`), TypeScript (`@audren-xyz/sdk@2.0.29` + BLS12-381 WASM prover), Swift (iOS/macOS, `138` UniFFI exports), and Kotlin (Android/JVM, `138` UniFFI exports)**. Hash-based note ownership, hybrid post-quantum confidentiality for supported recipient memos, and classical BLS12-381 spend soundness.
+Standardized, runnable examples across all **4 official Audren SDKs — Rust (plus `#![no_std]` `audren-cpi`), TypeScript (`@audren-xyz/sdk@2.0.31` + BLS12-381 WASM prover), Swift (iOS/macOS, `138` UniFFI exports), and Kotlin (Android/JVM, `138` UniFFI exports)**. Native SDK examples pin the `sdk-v2.0.31` git tag (`v2.0.0` remains the frozen on-chain program release tag). Hash-based note ownership, hybrid post-quantum confidentiality for supported recipient memos, and classical BLS12-381 spend soundness.
 
 The 4 parity quickstarts execute the exact same **6 core building blocks** (Keys, dual `aud1...` / `audpq1...` addresses & `DefiSessionKeypair`; all canonical `audren_pq1_*` PDAs including `GlobalRootHistory`, `TreeState`, `PoolGuardian`, `VaultGuard`, `KemKeyRegistry` & `RootCheckpoint`; `106 B` memos + `1,120 B` CFRG X-Wing capsules & zero-indexer `CompactWalletStore`; real `192 B` BLS12-381 Groth16 proving & 5 core instruction builders (`OpenPage` `0x11`, `Deposit` `0x12`, `RegisterKemKey` `0x13`, `Transact` `0x14`, `ArchiveRoot` `0x19`) + `ctx_hash`es — for all 10 instructions `0x10..=0x19` including `InitPool`, `ExecViaEscrow`, `SetPaused`, `UpdatePool`, and `TripSoundnessCanary`, see [`spec/test-vectors.json`](https://github.com/audren-xyz/audren/blob/main/spec/test-vectors.json) and the LiteSVM suites in [`audren-xyz/audren`](https://github.com/audren-xyz/audren); Mode 1 Selective Disclosure, Mode 2 `FullViewingKey` & Mode 3 BLS12-381 ZK Proof of Holdings (offline fixture cryptographic verification across all 4 quickstarts; see [`typescript/holdings-proof`](./typescript/holdings-proof) for live Solana RPC end-to-end verification); and Gateway / `ExecViaEscrow` helpers) and are verified in CI for **100% byte-for-byte canonical stdout parity across all 4 languages**.
 
@@ -29,7 +29,7 @@ For full engineering rules, toolchain pins, and all environment variables, see [
 - **Canonical `TreeState` `#0` PDA (`audren_pq1_tree`):** `5ruVXDhuhbnZTeRFYcQKCEvaD6vCvmDqYQavZjfNGFFz` (`4,816 B` `AUDQTR01`, unified `H = 26` Regular Redundant Binary Forest, `52` peaks, `100,663,295` bundle capacity)
 - **Canonical Vault Authority `#0` PDA (`audren_pq1_vault_auth`):** `L4q7Lav7xFgpVH6Tr2LhLAD1nGpcLBagUgmzGHVWH3P`
 - **Core Protocol & 4 Official SDKs:** [`audren-xyz/audren`](https://github.com/audren-xyz/audren)
-- **Open-Source Gateway v1 Reference (`audren-gateway/v1`, 100% optional):** [`audren-xyz/gateway`](https://github.com/audren-xyz/gateway) — self-hostable Cloudflare Workers reference, published runtime-agnostic [`@audren-xyz/gateway-core`](https://www.npmjs.com/package/@audren-xyz/gateway-core) (`2.0.25` on npm; Node `>= 22.13` / Bun / Deno), OpenAPI 3.1 contract, 24-check conformance CLI, and signed OFAC screening publisher. Using any Gateway is strictly optional: users can submit single-transaction Solana Transaction v1 (`0x81`, `4,096 B`) transactions directly with their own wallet or via a one-time burner wallet.
+- **Open-Source Gateway v1 Reference (`audren-gateway/v1`, 100% optional):** [`audren-xyz/gateway`](https://github.com/audren-xyz/gateway) — self-hostable Cloudflare Workers reference, published runtime-agnostic [`@audren-xyz/gateway-core`](https://www.npmjs.com/package/@audren-xyz/gateway-core) (`2.0.26` on npm; Node `>= 22.13` / Bun / Deno), OpenAPI 3.1 contract, 24-check conformance CLI, and signed OFAC screening publisher. Using any Gateway is strictly optional: users can submit single-transaction Solana Transaction v1 (`0x81`, `4,096 B`) transactions directly with their own wallet or via a one-time burner wallet.
 - **Empirical Scaling & Architecture Record:** [`docs/ENGINEERING_REVIEW.md`](https://github.com/audren-xyz/audren/blob/main/docs/ENGINEERING_REVIEW.md)
 - **Canonical Conformance Vectors:** [`spec/test-vectors.json`](https://github.com/audren-xyz/audren/blob/main/spec/test-vectors.json)
 
@@ -38,7 +38,7 @@ For full engineering rules, toolchain pins, and all environment variables, see [
 | Example | Language | Mode / Proof Scope | What It Demonstrates |
 | --- | --- | --- | --- |
 | [`rust/quickstart`](./rust/quickstart) | Rust (`audren-client`) | Conformance (real native BLS12-381 proof) | Canonical 6 building blocks (`Rust == TS == Swift == Kotlin` byte-for-byte parity) |
-| [`typescript/quickstart`](./typescript/quickstart) | TypeScript (`@audren-xyz/sdk@2.0.29`) | Conformance (real WASM BLS12-381 proof) | Canonical 6 building blocks (`Rust == TS == Swift == Kotlin` byte-for-byte parity) |
+| [`typescript/quickstart`](./typescript/quickstart) | TypeScript (`@audren-xyz/sdk@2.0.31`) | Conformance (real WASM BLS12-381 proof) | Canonical 6 building blocks (`Rust == TS == Swift == Kotlin` byte-for-byte parity) |
 | [`swift/quickstart`](./swift/quickstart) | Swift (`AudrenSDK`, `138` UniFFI exports) | Conformance (real native BLS12-381 proof) | Canonical 6 building blocks (`Rust == TS == Swift == Kotlin` byte-for-byte parity) |
 | [`kotlin/quickstart`](./kotlin/quickstart) | Kotlin (`xyz.audren.sdk`, `138` UniFFI exports) | Conformance (real native BLS12-381 proof) | Canonical 6 building blocks (`Rust == TS == Swift == Kotlin` byte-for-byte parity) |
 | [`typescript/custom-escrow-cpi`](./typescript/custom-escrow-cpi) | TypeScript | Offline (real WASM BLS12-381 proof) | **Vendor-neutral custom Solana program** `ExecViaEscrow` (`0x15`) + pre-prove `checkGatewayPreIxCompatibility` + Direct Self-Pay Tx v1 + mocked `202` idempotent Gateway retry |
@@ -59,7 +59,7 @@ For full engineering rules, toolchain pins, and all environment variables, see [
 Clone `audren` beside `examples`:
 
 ```bash
-git clone https://github.com/audren-xyz/audren.git
+git clone --branch sdk-v2.0.31 https://github.com/audren-xyz/audren.git
 git clone https://github.com/audren-xyz/examples.git
 ```
 

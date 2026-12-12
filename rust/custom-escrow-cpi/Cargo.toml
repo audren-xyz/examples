@@ -6,7 +6,7 @@ license = "Apache-2.0"
 
 [dependencies]
 ark-bls12-381 = "0.5"
-audren-client = { git = "https://github.com/audren-xyz/audren.git", branch = "main" }
-audren-cpi = { git = "https://github.com/audren-xyz/audren.git", branch = "main", default-features = false }
+audren-client = { git = "https://github.com/audren-xyz/audren.git", tag = "sdk-v2.0.31" }
+audren-cpi = { git = "https://github.com/audren-xyz/audren.git", tag = "sdk-v2.0.31", default-features = false }
 rand = "0.8.5"
 solana-address = { version = "~2.7.0", features = ["curve25519", "std"] }
