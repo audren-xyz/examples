@@ -1,0 +1,12 @@
+[package]
+name = "audren-examples"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[dependencies]
+audren-client = { path = "../../audren/crates/audren-client" }
+audren-core = { path = "../../audren/crates/audren-core" }
+audren-prover = { path = "../../audren/crates/audren-prover" }
+audren-stark-core = { path = "../../audren/crates/audren-stark-core", features = ["prover"] }
+solana-address = { version = "2", features = ["copy", "curve25519", "std"] }

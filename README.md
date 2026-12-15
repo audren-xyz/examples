@@ -1,0 +1,25 @@
+# Audren Four-Language Examples (`v1.0.0`)
+
+Runnable, empirically verified examples across **Rust**, **TypeScript**, **Swift**, and **Kotlin** demonstrating every Audren capability:
+
+- **Shielded Vault (`SmallWood+GKR`, `0 B` setup):** Depth-31 `Poseidon2-KB` commitment tree, Depth-30 SHA-256 IMT, local native & WASM proving
+- **Everyday `$0.001` Spending Cards (`RFC 8554 LMS_H10`):** 1-TX coffee payments (`q = 0..1023`), tamper rejection, replay protection, and lost-phone recovery
+- **Hybrid Post-Quantum Contact Channels (`IETF X-Wing` + 24-bit view tags):** First-contact handshakes and `13 B` repeat memos
+- **Direct Solana RPC Recovery (`gMA`):** Zero-indexer page scanning and deterministic recovery from one 32-byte seed
+- **Atomic DeFi & Selective Disclosure:** 6-aggregator `AudrenSwapRouter`, Kamino Lending/Vaults, and Mode 3 offline proof-of-holdings
+
+## Run All Four Languages
+
+```bash
+# Rust (5 binaries)
+(cd rust && for b in quickstart shielded_transfer spending_card custom_escrow_cpi institutional_audit; do cargo +1.97.1 run --release --bin "$b"; done)
+
+# TypeScript (9 scripts)
+(cd typescript && CI=1 npx --yes pnpm@10 install && for f in examples/*.mjs; do node "$f"; done)
+
+# Swift (iOS / macOS)
+(cd swift/quickstart && swift run AudrenQuickstart)
+
+# Kotlin (Android / JVM · JDK 21)
+(cd kotlin && JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home gradle run)
+```

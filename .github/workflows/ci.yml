@@ -1,0 +1,64 @@
+name: Four-Language Examples Parity CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust-typescript-kotlin:
+    name: Rust, TypeScript & Kotlin Examples
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: audren-xyz/audren
+          path: audren
+      - uses: actions/checkout@v4
+        with:
+          path: examples
+      - uses: dtolnay/rust-toolchain@1.97.1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.7.1"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Audren SDK & FFI dependencies
+        run: |
+          (cd audren && cargo build -p audren-ffi --release)
+          (cd audren/packages/sdk && CI=1 pnpm install --frozen-lockfile && pnpm build)
+      - name: Run all 5 Rust examples
+        run: |
+          cd examples/rust
+          for b in quickstart shielded_transfer spending_card institutional_audit custom_escrow_cpi; do
+            cargo run --release --bin "$b"
+          done
+      - name: Run all 9 TypeScript examples
+        run: |
+          cd examples/typescript
+          CI=1 pnpm install && pnpm test
+      - name: Run Kotlin example
+        run: (cd examples/kotlin && gradle run --quiet)
+
+  swift:
+    name: Swift Example (macOS)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: audren-xyz/audren
+          path: audren
+      - uses: actions/checkout@v4
+        with:
+          path: examples
+      - uses: dtolnay/rust-toolchain@1.97.1
+      - run: (cd audren && cargo build -p audren-ffi --release)
+      - run: (cd examples/swift/quickstart && swift run AudrenQuickstart)
