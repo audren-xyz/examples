@@ -1,15 +1,21 @@
+import fs from "node:fs";
+import path from "node:path";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import {
   AudrenWallet,
   CommitmentTree,
   DEFAULT_PROGRAM_ID,
   IndexedNullifierTree,
+  SW_MODE,
   TOKEN_2022_PROGRAM_ID,
   associatedTokenAddress,
   buildCreateAtaIdempotentIx,
   computeToken2022TransferFee,
+  decodeDepositMemo,
   deriveAddressWithSeed,
   deriveAssetIdKb,
+  digestToBytes,
   encodeDepositMemo,
   formatTokenAmount,
   generateEd25519Signer,
@@ -20,6 +26,7 @@ import {
   ticketPda,
   zeroDigestAt,
 } from "@audren-xyz/sdk";
+import { AudrenWasmProver } from "@audren-xyz/sdk/prover";
 
 // 1. Parse arbitrary Token-2022 mint TLV (TransferFeeConfig = 500 bps / 5% & PermanentDelegate guard)
 function buildSyntheticToken2022Mint({ decimals = 6, feeBps = 500, maxFee = 1_000_000_000n, permanentDelegate = false } = {}) {
@@ -92,6 +99,15 @@ assert.equal(formatTokenAmount(gross, t22Parsed.decimals), "0.4");
 const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x6b));
 const assetId = deriveAssetIdKb(mintSigner.address);
 const dep = encodeDepositMemo(alice.view.selfSs, new Uint8Array(8).fill(7), alice.view.spendPk, assetId, 950_000n);
+const dec = decodeDepositMemo(
+  alice.view.selfSs,
+  alice.view.spendPk,
+  digestToBytes(dep.commitment),
+  dep.memo,
+  [assetId],
+  true,
+);
+assert.ok(dec && dec.amount === 950_000n);
 const cmTree = new CommitmentTree();
 cmTree.appendBundle(dep.commitment, zeroDigestAt(0), zeroDigestAt(0));
 const imt = new IndexedNullifierTree();
@@ -105,9 +121,9 @@ const plan = prepareOneWayEscrowPayout({
   imt,
   inputs: [
     {
-      eph: dep.eph,
+      eph: dec.eph,
       amount: 950_000n,
-      blind4: dep.blind4,
+      blind4: dec.blind4,
       leafIdx: 0,
       merkleSiblings: cmTree.path(0),
       isDummy: false,
@@ -132,14 +148,13 @@ assert.equal(plan.privateChange, 550_000n);
 assert.equal(plan.ensureAtas.length, 2); // escrow ATA + recipient ATA
 assert.equal(plan.setupInstructions.length, 2);
 
-// Verify settlement instruction builds cleanly with exact 0x0A tag and account layout!
-const mockPubInputs = new Uint8Array(272);
-mockPubInputs.fill(0x11, 32, 64); // distinct non-zero nf0
-mockPubInputs.fill(0x22, 64, 96); // distinct non-zero nf1
-const settleIx = plan.buildSettlementIx({
-  proofBytes: new Uint8Array(64),
-  pubInputsBytes: mockPubInputs,
-});
+// Generate and verify a real SmallWood+GKR WASM proof and build the 0x0A settlement instruction!
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const wasm = fs.readFileSync(path.resolve(__dirname, "../../../audren/packages/sdk/wasm/audren_prover.wasm"));
+const prover = await AudrenWasmProver.fromBytes(wasm, true);
+const proved = prover.prove(plan.proveParams);
+assert.equal(prover.verify(proved.proofBytes, proved.pubInputsBytes, SW_MODE.SW128_DB), true);
+const settleIx = plan.buildSettlementIx(proved);
 assert.equal(settleIx.data[0], 0x0a);
 assert.ok(settleIx.keys.length >= 24);
 
