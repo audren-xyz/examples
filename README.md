@@ -6,7 +6,7 @@ Runnable, empirically verified examples across **Rust**, **TypeScript**, **Swift
 - **Everyday `$0.001` Spending Cards (`RFC 8554 LMS_H10`):** 1-TX coffee payments (`q = 0..1023`), tamper rejection, replay protection, and lost-phone recovery
 - **Hybrid Post-Quantum Contact Channels (`IETF X-Wing` + 24-bit view tags):** First-contact handshakes and `13 B` repeat memos
 - **Direct Solana RPC Recovery (`gMA`):** Zero-indexer page scanning and deterministic recovery from one 32-byte seed
-- **Atomic DeFi & Selective Disclosure:** 6-aggregator `AudrenSwapRouter`, Kamino Lending/Vaults, and Mode 3 offline proof-of-holdings
+- **Atomic DeFi & First-Class Proof Permissions:** 6-aggregator `AudrenSwapRouter`, Kamino Lending/Vaults, Mode 3 offline proof-of-holdings, and 10-mode `audren-permission/v1` scoped/expiring/revocable Proof Permissions
 
 ## Run All Four Languages
 
@@ -14,7 +14,7 @@ Runnable, empirically verified examples across **Rust**, **TypeScript**, **Swift
 # Rust (5 binaries)
 (cd rust && for b in quickstart shielded_transfer spending_card custom_escrow_cpi institutional_audit; do cargo +1.97.1 run --release --bin "$b"; done)
 
-# TypeScript (9 scripts)
+# TypeScript (10 scripts)
 (cd typescript && CI=1 npx --yes pnpm@10 install && for f in examples/*.mjs; do node "$f"; done)
 
 # Swift (iOS / macOS)
