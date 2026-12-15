@@ -4,6 +4,6 @@ Four-language parity showcase (`Rust`, `TypeScript`, `Swift`, `Kotlin`) targetin
 
 ## Rules
 
-- Keep all four language examples pinned to `1.0.0` (`audren-client`, `@audren-xyz/sdk`, `AudrenSDK`, `xyz.audren:audren-sdk-kotlin:1.0.0`).
-- Verify EVERY example empirically (all 5 Rust binaries, all 9 TypeScript scripts, Swift `AudrenQuickstart`, Kotlin `QuickstartKt`) before committing.
+- Keep all four language examples pinned to `v1.0.0` (`audren-client@1.0.0`, `@audren-xyz/sdk@1.10.0`, `AudrenSDK`, `xyz.audren:audren-sdk-kotlin:1.0.0`).
+- Verify EVERY example empirically (all 5 Rust binaries, all 12 TypeScript scripts, Swift `AudrenQuickstart`, Kotlin `QuickstartKt`) before committing.
 - Never hardcode private RPC URLs, funded keypairs, or external credentials.
