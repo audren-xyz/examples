@@ -10,9 +10,25 @@ Runnable, empirically verified examples across **Rust**, **TypeScript**, **Swift
 - **Any SPL & Token-2022 Asset (`arbitrary-token2022.mjs`):** Permissionless Vault support for arbitrary decimals, Token-2022 `TransferFeeConfig` double-hop math, `PermanentDelegate` upfront guard, atomic `CreateIdempotent` ATAs, and zero-config seeded proof buffers
 - **Atomic DeFi & First-Class Proof Permissions:** 6-aggregator `AudrenSwapRouter`, Kamino Lending/Vaults, Mode 3 offline proof-of-holdings, and 10-mode `audren-permission/v1` scoped/expiring/revocable Proof Permissions
 
+## Prerequisites (Sibling `audren` Checkout)
+
+These examples reference the local sibling [`audren-xyz/audren`](https://github.com/audren-xyz/audren) repository (`../audren` — `file:../../audren/packages/sdk`, `audren-client`, `audren-ffi`, and published IDLs) so all four languages stay strictly synchronized with the monorepo:
+
+```bash
+# Clone both repositories as siblings under the same parent directory:
+git clone https://github.com/audren-xyz/audren.git
+git clone https://github.com/audren-xyz/examples.git
+
+# Build the local SDK & native FFI artifacts once:
+(cd audren/packages/sdk && CI=1 npx --yes pnpm@10 install --frozen-lockfile && pnpm build)
+(cd audren && cargo +1.97.1 build -p audren-ffi --release)
+```
+
 ## Run All Four Languages
 
 ```bash
+cd examples
+
 # Rust (5 binaries)
 (cd rust && for b in quickstart shielded_transfer spending_card custom_escrow_cpi institutional_audit; do cargo +1.97.1 run --release --bin "$b"; done)
 
