@@ -107,7 +107,7 @@ const plan = prepareOneWayEscrowPayout({
     {
       eph: dep.eph,
       amount: 950_000n,
-      blind: dep.blind4,
+      blind4: dep.blind4,
       leafIdx: 0,
       merkleSiblings: cmTree.path(0),
       isDummy: false,
@@ -122,14 +122,26 @@ const plan = prepareOneWayEscrowPayout({
   transferFeeBps: t22Parsed.transferFeeBps,
   transferFeeMax: t22Parsed.transferFeeMax,
   executor: operatorSigner.address,
-  ticketPda: ticketPda(DEFAULT_PROGRAM_ID, operatorSigner.address, 1n).address,
-  ledgerPageSeq: 0,
+  ticket: ticketPda(DEFAULT_PROGRAM_ID, operatorSigner.address, 1n).address,
+  ticketOwner: operatorSigner.address,
+  ledgerSeq: 0,
 });
 assert.equal(plan.routerTransferAmount, 380_000n);
 assert.equal(plan.recipientNetAmount, 361_000n);
 assert.equal(plan.privateChange, 550_000n);
 assert.equal(plan.ensureAtas.length, 2); // escrow ATA + recipient ATA
 assert.equal(plan.setupInstructions.length, 2);
+
+// Verify settlement instruction builds cleanly with exact 0x0A tag and account layout!
+const mockPubInputs = new Uint8Array(272);
+mockPubInputs.fill(0x11, 32, 64); // distinct non-zero nf0
+mockPubInputs.fill(0x22, 64, 96); // distinct non-zero nf1
+const settleIx = plan.buildSettlementIx({
+  proofBytes: new Uint8Array(64),
+  pubInputsBytes: mockPubInputs,
+});
+assert.equal(settleIx.data[0], 0x0a);
+assert.ok(settleIx.keys.length >= 24);
 
 // 5. Zero-config deterministic proof buffer (`CreateAccountWithSeed`) & Token-2022 ATA derivation
 const seededBuf = deriveAddressWithSeed(operatorSigner.address, "audren_buf_0", DEFAULT_PROGRAM_ID);
