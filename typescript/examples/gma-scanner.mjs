@@ -23,7 +23,11 @@ lp0.set(digestToBytes(dep.commitment), PAGE_HDR_LEN + 3);
 lp0.set(dep.memo, PAGE_HDR_LEN + 35);
 dv.setUint32(12, PAGE_HDR_LEN + 56, true);
 
-const gma = GmaLedgerState.fromPagesVerified(pool, [lp0], []);
+const kp0 = new Uint8Array(PAGE_LEN);
+kp0.set(new TextEncoder().encode("AUDRKEMP"), 0);
+new DataView(kp0.buffer).setUint32(12, PAGE_HDR_LEN, true);
+
+const gma = GmaLedgerState.fromPagesVerified(pool, [lp0], [kp0]);
 const { unspent } = alice.view.recoverFromGma(gma, [wsol]);
 assert.equal(unspent.length, 1);
 assert.equal(unspent[0].amount, 3_000_000_000n);

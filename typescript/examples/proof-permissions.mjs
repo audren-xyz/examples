@@ -85,4 +85,9 @@ controller.revokeGrant(grant.grantId, T + 60);
 verifier.revokeGrant(grant.grantId, T + 60);
 assert.equal(controller.canAnswer({ grantId: grant.grantId, request: verifier.issueRequest({ grantId: grant.grantId, nowSec: T + DAY, snapshot: s0 }), nowSec: T + DAY, currentSnapshot: s0 }).code, "revoked");
 
-console.log(`[proof-permissions] OK — Scoped, expiring (5m), daily (30d), single-use, revocable proof verified (${ans.presentation.proof.proofBytes.length} B WASM proof, 0 Solana txs)`);
+// Honest cryptographic boundary:
+// Expiration and single-use are enforced by cooperating verifiers, and revocation stops all future
+// disclosures immediately. Any already-copied proof remains mathematically verifiable against its
+// historical snapshot—which is why Audren uses scoped Proof Permissions instead of sharing a
+// permanent viewing key for temporary checks.
+console.log(`[proof-permissions] OK — Scoped, expiring (5m), daily (30d), single-use, revocable proof verified (${ans.presentation.proof.proofBytes.length} B WASM proof, 0 Solana txs; boundary: revocation halts future proofs while copied proofs remain checkable against their historical snapshot)`);
