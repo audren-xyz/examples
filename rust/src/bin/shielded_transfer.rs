@@ -17,7 +17,7 @@ fn main() {
     assert_eq!(decapsulate(&bob.view.xwing_seed, &ct), ss);
     let chan_ss = derive_channel_ss(&ss);
 
-    // Send #2: Repeat contact uses 0 B KEM + 13 B 24-bit view-tag memo ($0.0834!)
+    // Send #2: Repeat contact uses 0 B KEM + 13 B 24-bit view-tag memo (no extra KEM rent!)
     let nf0 = alice.view.spend_pk;
     let enc = encode_tx_memo(&chan_ss, &nf0, 1, &bob.view.spend_pk, &wsol, 750_000_000, Some(0));
     let cm = compute_note_cm_kb(&enc.stealth, &wsol, 750_000_000, &enc.eff_blind4);
