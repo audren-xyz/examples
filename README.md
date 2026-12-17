@@ -9,6 +9,7 @@ Runnable, empirically verified examples across **Rust**, **TypeScript**, **Swift
 - **Hybrid Post-Quantum Contact Channels (`IETF X-Wing` + 24-bit view tags):** First-contact handshakes and `13 B` repeat memos
 - **Direct Solana RPC Recovery (`gMA`):** Zero-indexer page scanning and deterministic recovery from one 32-byte seed
 - **Any SPL & Token-2022 Asset (`arbitrary-token2022.mjs`):** Permissionless Vault support for arbitrary decimals, Token-2022 `TransferFeeConfig` double-hop math, `PermanentDelegate` upfront guard, atomic `CreateIdempotent` ATAs, and zero-config seeded proof buffers
+- **Solana Q1 2027 PQ TxV2 Readiness (`pq-txv2-readiness.mjs`):** `SIMD-0759` TxV2 (`0x82`) FIPS 204 `ML-DSA-44` typed signer derivation, off-curve PDA verification, 1-TX PQ `0x13 CardPay`, and dynamic `4 kB → 8 kB → 12 kB` Vault chunking (`10 TX → 3–5 TX`)
 - **Atomic DeFi & First-Class Proof Permissions:** 6-aggregator `AudrenSwapRouter`, Kamino Lending/Vaults, Mode 3 offline proof-of-holdings, and 10-mode `audren-permission/v1` scoped/expiring/revocable Proof Permissions
 
 ## Prerequisites (Sibling `audren` Checkout)

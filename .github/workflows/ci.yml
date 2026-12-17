@@ -41,7 +41,7 @@ jobs:
           for b in quickstart shielded_transfer spending_card institutional_audit custom_escrow_cpi; do
             cargo run --release --bin "$b"
           done
-      - name: Run all 12 TypeScript examples (incl. zero-SDK raw Solana & arbitrary Token-2022)
+      - name: Run all 13 TypeScript examples (incl. zero-SDK raw Solana, Token-2022 & SIMD-0759 TxV2)
         run: |
           cd examples/typescript
           CI=1 pnpm install && pnpm test
