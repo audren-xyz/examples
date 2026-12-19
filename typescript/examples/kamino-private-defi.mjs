@@ -11,7 +11,7 @@ const nf1 = sha256Slices(new TextEncoder().encode("audren-kamino-nf1"));
 const plan = kamino.planPrivateVaultDeposit({
   epoch: 0,
   nf1,
-  vaultAddress: "HDsayqAsDwy3QvANGqh2yN7Zqq EducatorVault11111111111111".replace(" ", ""),
+  vaultAddress: "AUWHtju28AF5m5wBvnYhqfDMZbkF5ZpQxZuoY2xjofnk",
   depositMint: USDC_MINT,
   shareMint: "27G8MtK7VtTcCHkpASjSDdkWWYfoqT6ggEuKidVJidD4",
   amount: 50_000_000n,

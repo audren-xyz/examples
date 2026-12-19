@@ -12,8 +12,8 @@ import {
   sealSelfBackupRandom,
 } from "@audren-xyz/sdk";
 
-// Any arbitrary Token-2022 mint (e.g. PYUSD Token-2022 or any custom transfer-fee asset) — ZERO hardcoded mint allowlists!
-const customT22Mint = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo";
+// Example compatible Token-2022 mint with TransferFeeConfig (no PermanentDelegate/NonTransferable/TransferHook) — zero hardcoded mint allowlists!
+const customT22Mint = "2eRxSTNFwcUsXWeiMGPRtu6tEmin2RAH4BWL9XaBFv1B";
 const t22AssetId = deriveAssetId(customT22Mint);
 const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x61));
 const payer = "11111111111111111111111111111111";
