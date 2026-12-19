@@ -1,42 +1,122 @@
-use audren_client::disclosure::{generate_mode3_threshold_proof_with_imt, verify_mode3_threshold_proof};
-use audren_client::trees::{CommitmentTree, IndexedNullifierTree};
+use audren_client::disclosure::{
+    compute_permission_challenge, generate_mode3_threshold_proof, ImtShardSnapshot,
+    PaymentReceipt, PermissionProofVerifier, PermissionReject, PermissionSnapshot,
+    ProofPermissionGrant, ProofPermissionRequest, SnapshotKind,
+};
+use audren_client::trees::compute_forest_snapshot_hash;
 use audren_client::AudrenWallet;
-use audren_core::WSOL_MINT;
-use audren_prover::memos::{decode_deposit_memo, encode_deposit_memo};
-use audren_prover::{derive_asset_id_kb, sha256_slices};
-use audren_stark_core::field::Kb;
-use audren_stark_core::poseidon2::{compute_note_cm_kb, digest_to_bytes, zero_digest_at};
-use audren_stark_core::witness::InputNoteWitness;
+use audren_core::DEFAULT_PROGRAM_ID;
+use audren_prover::{
+    derive_asset_id, digest_to_bytes, hash_nullifier, sha256_slices, HostSha256, ImtClient,
+    RedundantForestClient,
+};
 
 fn main() {
-    let treasury = AudrenWallet::from_seed(sha256_slices(&[b"ex/treasury"]));
-    let wsol = derive_asset_id_kb(&WSOL_MINT);
-    let (st, bl4, memo) = encode_deposit_memo(&treasury.view.self_ss, 9u64.to_le_bytes(), &treasury.view.spend_pk, &wsol, 10_000_000_000, None);
-    let cm = compute_note_cm_kb(&st, &wsol, 10_000_000_000, &bl4);
-    let dec = decode_deposit_memo(&treasury.view.self_ss, &treasury.view.spend_pk, &digest_to_bytes(&cm), &memo, &[wsol], true).unwrap();
-    let mut tree = CommitmentTree::new();
-    tree.append_bundle(cm, zero_digest_at(0), zero_digest_at(0));
-    // Populate IMT with 64 historical nullifiers to prove Mode 3 works against realistic non-empty trees!
-    let mut imt = IndexedNullifierTree::new();
-    for i in 0u32..64 {
-        imt.insert(sha256_slices(&[b"ex/spent/", &i.to_le_bytes()])).unwrap();
-    }
+    let alice = AudrenWallet::from_seed(sha256_slices(&[b"ex/audit/alice"]));
+    let mint = [0u8; 32]; // Native SOL
+    let asset = derive_asset_id(&mint);
 
-    // Prove holdings >= 5.0 SOL without revealing the true 10.0 SOL balance!
-    let tbp = generate_mode3_threshold_proof_with_imt(
-        treasury.spend_sk,
-        wsol,
-        [
-            InputNoteWitness { eph: dec.eph, amount: dec.amount, blind: dec.blind4, leaf_idx: 0, merkle_siblings: tree.path(0), is_dummy: false },
-            InputNoteWitness { eph: zero_digest_at(0), amount: 0, blind: [Kb(1); 4], leaf_idx: 0, merkle_siblings: [[Kb::ZERO; 8]; 32], is_dummy: true },
-        ],
-        tree.root(),
+    // 1. Shield 15 SOL into the unified Forest
+    let amount = 15_000_000_000u64;
+    let (rho, cm, _vt, _sb44) = alice
+        .seal_self_backup(amount, asset, [0x61; 12])
+        .expect("seal self backup");
+    let mut forest = RedundantForestClient::new();
+    let gpos = forest.append(cm);
+    let mut imt = ImtClient::new();
+    imt.insert(HostSha256, &sha256_slices(&[b"unrelated-spent-nf"]))
+        .expect("insert unrelated nf");
+
+    // Mode 1: Portable Payment Receipt verified against on-chain leaf commitment
+    let receipt = PaymentReceipt::build(0, gpos, &alice.owner_pk(), &rho, amount, mint);
+    assert!(receipt.verify(Some(&digest_to_bytes(&cm))));
+
+    // Mode 2: Separated Read-Only View Key (decrypts SelfBackup credits without spend_sk!)
+    let view_key = alice.read_only_view_key();
+    assert_eq!(view_key.owner_pk, alice.owner_pk());
+
+    // Mode 3: Scoped Zero-TX Proof Permission (`>= 10 SOL`, recipient-bound, expiring, single-use!)
+    let in1 = forest.witness_for(alice.spend_sk(), rho, amount, asset, gpos);
+    let nf1 = digest_to_bytes(&hash_nullifier(&alice.spend_sk(), &rho, gpos));
+    let shard1 = nf1[0];
+    let roots = forest.forest_roots();
+    let bp = forest.forest_base_pos();
+    let snapshot = PermissionSnapshot {
+        slot: 100,
+        epoch: 0,
+        forest_seq: forest.state.next_seq,
+        forest_hash: compute_forest_snapshot_hash(&roots, &bp),
+        imt_shards: vec![ImtShardSnapshot {
+            shard_id: shard1,
+            next_idx: imt.shards[shard1 as usize].next_idx(),
+            root: imt.shards[shard1 as usize].root(),
+        }],
+    };
+    let t0 = 1_780_000_000u64;
+    let grant = ProofPermissionGrant {
+        grant_id: [0xaa; 32],
+        cluster: "mainnet-beta".into(),
+        program_id: DEFAULT_PROGRAM_ID,
+        pool_pda: [2u8; 32],
+        epoch: 0,
+        recipient: "goldman.example".into(),
+        purpose: "Trading eligibility".into(),
+        mint,
+        min_amount: 10_000_000_000,
+        valid_from_sec: t0,
+        valid_until_sec: Some(t0 + 30 * 86_400),
+        cadence_sec: 86_400,
+        max_uses: Some(30),
+        proof_ttl_sec: 300,
+        snapshot_kind: SnapshotKind::Live,
+        historical_snapshot: None,
+        single_use: true,
+        revoked_at_sec: None,
+    };
+    let req = ProofPermissionRequest {
+        grant_id: grant.grant_id,
+        request_nonce: [0xbb; 32],
+        period_index: 0,
+        issued_at_sec: t0,
+        not_before_sec: t0,
+        expires_at_sec: t0 + 300,
+        snapshot: snapshot.clone(),
+    };
+    let ch = compute_permission_challenge(&grant, &req);
+    let verifier_id = sha256_slices(&[b"verifier|", grant.recipient.as_bytes()]);
+    let proof = generate_mode3_threshold_proof(
+        &grant.program_id,
+        grant.epoch,
+        &roots,
+        &bp,
         &imt,
-        5_000_000_000,
-        [0xAB; 32],
-        [0xCD; 32],
+        in1,
+        None,
+        grant.min_amount,
+        snapshot.slot + 10_000,
+        &verifier_id,
+        1,
+        ch,
+        [0x88; 32],
     )
-    .unwrap();
-    assert!(verify_mode3_threshold_proof(&tbp, &tree.root_bytes(), &imt.root()));
-    println!("Mode 3 PQ ZK Threshold Proof verified against 64-entry IMT (>= 5 SOL proven while hiding exact 10 SOL balance)!");
+    .expect("generate Mode 3 threshold proof");
+
+    let mut verifier = PermissionProofVerifier::new();
+    assert_eq!(
+        verifier.verify_presentation(&grant, &req, &proof, &roots, &bp, "other.example", Some("Trading eligibility"), t0 + 1, &snapshot),
+        Err(PermissionReject::RecipientMismatch)
+    );
+    verifier
+        .verify_presentation(&grant, &req, &proof, &roots, &bp, "goldman.example", Some("Trading eligibility"), t0 + 1, &snapshot)
+        .expect("first presentation MUST pass");
+    assert!(
+        verifier
+            .verify_presentation(&grant, &req, &proof, &roots, &bp, "goldman.example", Some("Trading eligibility"), t0 + 2, &snapshot)
+            .is_err()
+    );
+
+    println!(
+        "[rust institutional_audit] OK — Mode 1 receipt + Mode 2 viewKey + Mode 3 Proof Permission ({} B proof, 0 Solana txs, wrong-recipient & replay rejected)",
+        proof.proof.len()
+    );
 }

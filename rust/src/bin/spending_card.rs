@@ -1,38 +1,99 @@
-use audren_client::pda::card_pda;
-use audren_client::{create_bearer_claim_link, AudrenWallet};
-use audren_core::{DEFAULT_PROGRAM_ID, DOM_CARD_PAY, WSOL_MINT};
-use audren_prover::lms::verify_lms_h10;
-use audren_prover::sha256_slices;
+use audren_client::pda::{card_ata_pda, card_pda};
+use audren_client::AudrenWallet;
+use audren_core::{ASSET_NATIVE_SOL, DEFAULT_PROGRAM_ID, WSOL_MINT};
+use audren_prover::{
+    compute_card_config_hash, sha256_slices, verify_card_reclaim_sig, verify_card_sig,
+    CARD_PROOF_LEN, CARD_RECLAIM_SIG_LEN, HostSha256,
+};
 use solana_address::Address;
 
 fn main() {
     let alice = AudrenWallet::from_seed(sha256_slices(&[b"ex/card/alice"]));
-
-    // 1. Standard 1,024-tap Spending Card
-    let (card_kp, rec_close, rec_sweep, rec_hash) = alice.derive_spending_card(0);
     let pid = Address::new_from_array(DEFAULT_PROGRAM_ID);
-    let (card_addr, _) = card_pda(&pid, &card_kp.root(), &card_kp.lms_i, &rec_hash);
-    let msg = [DOM_CARD_PAY, card_addr.as_ref(), &[0x11; 32], &[0x22; 32], &5_000_000u64.to_le_bytes()].concat();
-    let sig = card_kp.sign(0, &msg, [0x42; 32]).unwrap();
-    assert!(verify_lms_h10(&card_kp.root(), &card_kp.lms_i, 0, &msg, &sig));
-    assert_ne!(rec_close, rec_sweep);
-    assert_ne!(rec_hash, [0u8; 32]);
+    let reclaim_dest = [0x99u8; 32];
+    let inactivity_slots = 216_000u64;
 
-    // 2. Cryptographically Enforced Single-Use Burner Card (`max_spends = 1`, `q = 1023`)
-    //    One 0x13 CardPay advances on-chain next_q -> 1024; 0x16 EmergencySweepCard still reclaims leftovers + ATA rent!
-    let single_use = alice.export_delegated_card_leaves(1, 1).unwrap();
-    assert_eq!(single_use.start_q, 1023);
-    assert!(single_use.sign(0, &msg, [0x43; 32]).is_none());
-    let burner_sig = single_use.sign(1023, &msg, [0x43; 32]).unwrap();
-    assert!(verify_lms_h10(&single_use.lms_root, &single_use.lms_i, 1023, &msg, &burner_sig));
+    // 1. Derive 1,024-tap tweaked-SHA-256 WOTS+ Spending Card + canonical PDAs
+    let mut card = alice.derive_spending_card(
+        0,
+        ASSET_NATIVE_SOL,
+        &[0u8; 32],
+        &reclaim_dest,
+        inactivity_slots,
+        0,
+    );
+    let cfg_hash = compute_card_config_hash(
+        HostSha256,
+        ASSET_NATIVE_SOL,
+        &[0u8; 32],
+        &card.root,
+        &card.recovery_root,
+        &reclaim_dest,
+        inactivity_slots,
+    );
+    let (card_addr, _) = card_pda(&pid, &card.card_id, &cfg_hash);
+    let (card_ata, _) = card_ata_pda(&pid, &card_addr);
 
-    // 3. Zero-KEM Portable Bearer Claim Link (`audb1...`)
-    let (claim_link, _bearer_wallet) = create_bearer_claim_link([0x55; 32], &WSOL_MINT);
+    // 2. 1-TX Everyday Payment ($5 coffee tap) using persist-before-release signing
+    let merchant = [0x22u8; 32];
+    let mut persisted_counter = 0u16;
+    let pay_sig = card
+        .sign_tap_persisted(
+            HostSha256,
+            card_addr.as_array(),
+            0,
+            &merchant,
+            &[0u8; 32],
+            5_000_000,
+            0,
+            0,
+            500,
+            [0x42; 16],
+            |next| -> Result<(), &'static str> {
+                persisted_counter = next;
+                Ok(())
+            },
+        )
+        .expect("sign WOTS+ card pay");
+    assert_eq!(persisted_counter, 1);
+    assert_eq!(pay_sig.len(), CARD_PROOF_LEN);
+    verify_card_sig(
+        HostSha256,
+        &card.card_id,
+        card_addr.as_array(),
+        &card.root,
+        0,
+        500,
+        &merchant,
+        &[0u8; 32],
+        5_000_000,
+        0,
+        0,
+        &pay_sig,
+    )
+    .expect("verify WOTS+ card pay");
+
+    // 3. Stateless Deterministic 576 B Cold-Seed Reclaim (works even if phone is lost!)
+    let reclaim_sig = card.sign_reclaim(HostSha256, card_addr.as_array(), &reclaim_dest);
+    assert_eq!(reclaim_sig.len(), CARD_RECLAIM_SIG_LEN);
+    verify_card_reclaim_sig(
+        HostSha256,
+        &card.card_id,
+        card_addr.as_array(),
+        &card.recovery_root,
+        &reclaim_dest,
+        &reclaim_sig,
+    )
+    .expect("verify WOTS+ cold reclaim");
+
+    // 4. Zero-KEM Portable Bearer Claim Link (`audb1...`)
+    let (claim_link, _owner_pk, _rho) = AudrenWallet::create_bearer_link([0x55; 32], &WSOL_MINT);
     assert!(claim_link.starts_with("audb1"));
 
     println!(
-        "1-TX $5 Coffee LMS_H10 ({} B sig, card={card_addr}) + Single-Use Burner (q=1023) + Zero-KEM Claim Link ({}...) verified!",
-        sig.len(),
+        "[rust spending_card] OK — card={card_addr} ata={card_ata} tapSig={} B reclaimSig={} B bearer={}...",
+        pay_sig.len(),
+        reclaim_sig.len(),
         &claim_link[..24]
     );
 }

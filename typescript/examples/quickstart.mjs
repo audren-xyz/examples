@@ -1,36 +1,70 @@
-import fs from "node:fs";
-import path from "node:path";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-  AudrenWallet, CommitmentTree, SW_MODE, WSOL_MINT,
-  computeExitCtxHash, decodeDepositMemo, deriveAssetIdKb, digestToBytes, encodeDepositMemo, zeroDigestAt,
+  AudrenWallet,
+  RedundantForestClient,
+  SPEND_FLAGS,
+  SUITE_1IN_UNION,
+  computeSpendCtx,
+  deriveAssetId,
+  sealSelfBackupRandom,
 } from "@audren-xyz/sdk";
 import { AudrenWasmProver } from "@audren-xyz/sdk/prover";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const wasm = fs.readFileSync(path.resolve(__dirname, "../../../audren/packages/sdk/wasm/audren_prover.wasm"));
-const prover = await AudrenWasmProver.fromBytes(wasm, true);
-const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(1));
-const bob = AudrenWallet.fromSeed(new Uint8Array(32).fill(2));
-const wsol = deriveAssetIdKb(WSOL_MINT);
-const dep = encodeDepositMemo(alice.view.selfSs, new Uint8Array(8).fill(3), alice.view.spendPk, wsol, 2_000_000_000n);
-const dec = decodeDepositMemo(alice.view.selfSs, alice.view.spendPk, digestToBytes(dep.commitment), dep.memo, [wsol], true);
-assert.ok(dec);
-const tree = new CommitmentTree();
-tree.appendBundle(dep.commitment, zeroDigestAt(0), zeroDigestAt(0));
-const res = prover.prove({
-  mode: SW_MODE.SW128_DB, spendSk: alice.spendSk, txAssetId: wsol, cmRoot: tree.root(),
-  inputs: [
-    { eph: dec.eph, amount: dec.amount, blind4: dec.blind4, leafIdx: 0, merkleSiblings: tree.path(0), isDummy: false },
-    { eph: zeroDigestAt(0), amount: 0n, blind4: new Uint32Array([1, 1, 1, 1]), leafIdx: 0, merkleSiblings: [], isDummy: true },
-  ],
-  outputs: [
-    { recipientPk: bob.view.spendPk, amount: 1_500_000_000n, blind: alice.view.spendPk },
-    { recipientPk: alice.view.spendPk, amount: 500_000_000n, blind: bob.view.spendPk },
-    { recipientPk: zeroDigestAt(0), amount: 0n, blind: zeroDigestAt(0) },
-  ],
-  pubOut: 0n, fee: 0n, ctxHash: computeExitCtxHash(WSOL_MINT, false),
+const wasmPath = fileURLToPath(new URL("../../../audren/packages/sdk/wasm/audren_prover.wasm", import.meta.url));
+const prover = await AudrenWasmProver.fromBytes(new Uint8Array(fs.readFileSync(wasmPath)));
+
+const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x11));
+const bob = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x22));
+const solAsset = deriveAssetId(new Uint8Array(32));
+
+const dep = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, 2_000_000_000n, solAsset);
+const forest = new RedundantForestClient();
+const gpos = forest.append(dep.cm);
+
+const chg = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, 500_000_000n, solAsset);
+const bobOut = sealSelfBackupRandom(bob.spendSk, bob.ownerPk, 1_500_000_000n, solAsset);
+const domainCtx = computeSpendCtx({
+  epoch: 0,
+  suiteId: SUITE_1IN_UNION,
+  flags: SPEND_FLAGS.HAS_CHG | SPEND_FLAGS.HAS_BOB,
+  targetSeq: forest.nextSeq,
+  pubAmount: 0n,
+  relayerFee: 0n,
 });
-assert.equal(prover.verify(res.proofBytes, res.pubInputsBytes, SW_MODE.SW128_DB), true);
-console.log(`[quickstart] OK — aud1=${alice.view.compactAddress.slice(0, 22)}... proof=${res.proofBytes.length} B in ${res.proveMs.toFixed(1)} ms (0 B setup)`);
+
+const proved = prover.proveSpend({
+  suiteId: SUITE_1IN_UNION,
+  domainCtx,
+  forestRoots: forest.forestRoots(),
+  forestBasePos: forest.forestBasePos(),
+  in1: forest.witnessFor(alice.spendSk, dep.rho, 2_000_000_000n, solAsset, gpos),
+  chgOwnerPk: alice.ownerPk,
+  chgRho: chg.rho,
+  chgAmount: 500_000_000n,
+  hasChg: true,
+  bobOwnerPk: bob.ownerPk,
+  bobRho: bobOut.rho,
+  bobAmount: 1_500_000_000n,
+  hasBob: true,
+  pubTotal: 0n,
+  pubAsset: [0, 0],
+});
+const ok = prover.verifySpend({
+  suiteId: SUITE_1IN_UNION,
+  domainCtx,
+  forestRoots: forest.forestRoots(),
+  forestBasePos: forest.forestBasePos(),
+  nf1: proved.nf1,
+  nf2: proved.nf2,
+  cmChg: proved.cmChg,
+  hasChg: true,
+  cmBob: proved.cmBob,
+  hasBob: true,
+  pubTotal: 0n,
+  pubAsset: [0, 0],
+  proofBytes: proved.proofBytes,
+});
+assert.equal(ok, true);
+console.log(`[quickstart] OK — SUITE_1IN_UNION WASM proof=${proved.proofBytes.length} B (0 B setup, verify=${ok})`);

@@ -1,18 +1,102 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { IndexedNullifierTree, bytesToHex } from "@audren-xyz/sdk";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import {
+  AudrenWallet,
+  DEFAULT_PROGRAM_ID,
+  ImtClient,
+  RedundantForestClient,
+  USDC_MINT,
+  computeForestSnapshotHash,
+  createPaymentReceipt,
+  deriveAssetId,
+  digestToBytes,
+  generateMode3ThresholdProof,
+  hashNullifier,
+  sealSelfBackupRandom,
+  sha256Slices,
+  verifyMode3ThresholdProof,
+  verifyPaymentReceipt,
+} from "@audren-xyz/sdk";
+import { AudrenWasmProver } from "@audren-xyz/sdk/prover";
 
-const sha256 = (b) => new Uint8Array(createHash("sha256").update(b).digest());
+const wasmPath = fileURLToPath(new URL("../../../audren/packages/sdk/wasm/audren_prover.wasm", import.meta.url));
+const prover = await AudrenWasmProver.fromBytes(new Uint8Array(fs.readFileSync(wasmPath)));
 
-// Populate a 64-entry Depth-30 IMT and prove BOTH inputs are unspent against the SAME root
-const imt = new IndexedNullifierTree();
-for (let i = 0; i < 64; i++) {
-  imt.insert(sha256(new Uint8Array([0x41, i])));
-}
-const nf0 = sha256(new TextEncoder().encode("audren/holdings/example/nf0"));
-const nf1 = sha256(new TextEncoder().encode("audren/holdings/example/nf1"));
-const w0 = imt.nonMembershipWitness(nf0);
-const w1 = imt.nonMembershipWitness(nf1);
-assert.equal(w0.length, 1040);
-assert.equal(w1.length, 1040);
-console.log(`[holdings-proof] OK — Same-root Depth-30 IMT non-membership witnesses over 64 spent nullifiers (root=${bytesToHex(imt.root()).slice(0, 16)}...)`);
+const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x41));
+const usdcAsset = deriveAssetId(USDC_MINT);
+const noteAmt = 150_000_000_000n; // 150,000 USDC
+const sb = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, noteAmt, usdcAsset);
+
+const forest = new RedundantForestClient();
+const gpos = forest.append(sb.cm);
+const imt = new ImtClient();
+
+// Mode 1: Portable Payment Receipt
+const receipt = createPaymentReceipt({
+  epoch: 0,
+  globalPos: gpos,
+  ownerPk: alice.ownerPk,
+  rho: sb.rho,
+  amount: noteAmt,
+  mint: USDC_MINT,
+});
+assert.equal(verifyPaymentReceipt(receipt, digestToBytes(sb.cm)).ok, true);
+
+// Mode 3: Zero-TX Threshold Proof of Holdings (>= 100,000 USDC, exact balance stays hidden!)
+const nf1 = digestToBytes(hashNullifier(alice.spendSk, sb.rho, gpos));
+const shard1 = nf1[0];
+const roots = forest.forestRoots();
+const bp = forest.forestBasePos();
+const snapshot = {
+  slot: 100n,
+  epoch: 0,
+  forestSeq: forest.nextSeq,
+  forestHash: computeForestSnapshotHash(roots, bp),
+  imtShards: [{ shardId: shard1, nextIdx: imt.shards[shard1].nextIdx(), root: imt.shards[shard1].root() }],
+};
+const proof = generateMode3ThresholdProof({
+  prover,
+  programId: DEFAULT_PROGRAM_ID,
+  epoch: 0,
+  forestRoots: roots,
+  forestBasePos: bp,
+  imt,
+  in1: forest.witnessFor(alice.spendSk, sb.rho, noteAmt, usdcAsset, gpos),
+  threshold: 100_000_000_000n,
+  expiresAtSlot: 10_000n,
+  verifierId: sha256Slices(new TextEncoder().encode("exchange.example")),
+  scopeId: 1,
+  challenge: sha256Slices(new TextEncoder().encode("holdings-challenge-1")),
+});
+assert.equal(
+  verifyMode3ThresholdProof({
+    prover,
+    proof,
+    forestRoots: roots,
+    forestBasePos: bp,
+    snapshot,
+    currentSlot: 100n,
+  }).ok,
+  true,
+);
+
+// After spending the note, verifying against updated IMT MUST FAIL!
+imt.insert(nf1);
+const postSpendSnap = {
+  ...snapshot,
+  slot: 101n,
+  imtShards: [{ shardId: shard1, nextIdx: imt.shards[shard1].nextIdx(), root: imt.shards[shard1].root() }],
+};
+assert.equal(
+  verifyMode3ThresholdProof({
+    prover,
+    proof,
+    forestRoots: roots,
+    forestBasePos: bp,
+    snapshot: postSpendSnap,
+    currentSlot: 101n,
+  }).ok,
+  false,
+);
+console.log(`[holdings-proof] OK — Mode 1 receipt + Mode 3 unspent proof (${proof.proofBytes.length} B, 0 TXs; post-spend rejected)`);

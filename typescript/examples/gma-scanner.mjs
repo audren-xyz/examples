@@ -1,34 +1,83 @@
 import assert from "node:assert/strict";
-import { AudrenWallet, CommitmentTree, GmaLedgerState, IndexedNullifierTree, PAGE_HDR_LEN, PAGE_LEN, POOL_LEN, POOL_OFF, WSOL_MINT, deriveAssetIdKb, digestToBytes, encodeDepositMemo, zeroDigestAt } from "@audren-xyz/sdk";
+import {
+  ACTIVE_SLOTS,
+  AudrenLedgerState,
+  AudrenWallet,
+  COMPACT_MEMO_ENTRY,
+  COMPACT_MEMO_HDR,
+  COMPACT_MEMO_PAGE_SIZE,
+  FOREST_SUBTREES,
+  LEAF_PAGE_HDR,
+  LEAF_PAGE_SIZE,
+  MAGIC,
+  MASP_ACT_BP_OFF,
+  MASP_POOL_SIZE,
+  MASP_ROOTS_OFF,
+  MEMO_FLAG,
+  POOL_CONFIG_SIZE,
+  RedundantForestClient,
+  USDC_MINT,
+  deriveAssetId,
+  digestToBytes,
+  sealSelfBackupRandom,
+} from "@audren-xyz/sdk";
 
-const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0xaa));
-const wsol = deriveAssetIdKb(WSOL_MINT);
-const dep = encodeDepositMemo(alice.view.selfSs, new Uint8Array(8).fill(5), alice.view.spendPk, wsol, 3_000_000_000n);
-const cmTree = new CommitmentTree();
-cmTree.appendBundle(dep.commitment, zeroDigestAt(0), zeroDigestAt(0));
-const imt = new IndexedNullifierTree();
+const utf8 = (s) => new TextEncoder().encode(s);
+const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x52));
+const solAsset = deriveAssetId(new Uint8Array(32));
+const usdcAsset = deriveAssetId(USDC_MINT);
 
-const pool = new Uint8Array(POOL_LEN);
-pool.set(new TextEncoder().encode("AUDRPOOL"), 0);
-new DataView(pool.buffer).setBigUint64(POOL_OFF.NEXT_BUNDLE, 1n, true);
-pool.set(cmTree.rootBytes(), POOL_OFF.CM_ROOT);
-pool.set(imt.root(), POOL_OFF.NF_ROOT);
+const d1 = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, 1_500_000_000n, solAsset);
+const d2 = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, 250_000_000n, usdcAsset);
+const entries = [d1, d2];
 
-const lp0 = new Uint8Array(PAGE_LEN);
-lp0.set(new TextEncoder().encode("AUDRLEDG"), 0);
-const dv = new DataView(lp0.buffer);
-dv.setUint16(PAGE_HDR_LEN, 54, true);
-lp0[PAGE_HDR_LEN + 2] = 1;
-lp0.set(digestToBytes(dep.commitment), PAGE_HDR_LEN + 3);
-lp0.set(dep.memo, PAGE_HDR_LEN + 35);
-dv.setUint32(12, PAGE_HDR_LEN + 56, true);
+const forest = new RedundantForestClient();
+const lp = new Uint8Array(LEAF_PAGE_SIZE);
+lp.set(utf8(MAGIC.LEAF), 0);
+const ldv = new DataView(lp.buffer);
+ldv.setUint16(16, entries.length, true);
 
-const kp0 = new Uint8Array(PAGE_LEN);
-kp0.set(new TextEncoder().encode("AUDRKEMP"), 0);
-new DataView(kp0.buffer).setUint32(12, PAGE_HDR_LEN, true);
+const mp = new Uint8Array(COMPACT_MEMO_PAGE_SIZE);
+mp.set(utf8(MAGIC.CMP), 0);
+const mdv = new DataView(mp.buffer);
+mdv.setUint16(16, entries.length, true);
 
-const gma = GmaLedgerState.fromPagesVerified(pool, [lp0], [kp0]);
-const { unspent } = alice.view.recoverFromGma(gma, [wsol]);
-assert.equal(unspent.length, 1);
-assert.equal(unspent[0].amount, 3_000_000_000n);
-console.log(`[gma-scanner] OK — zero-indexer gMA recovered ${unspent[0].amount} lamports from CompactLedgerPage #0`);
+for (let i = 0; i < entries.length; i++) {
+  const e = entries[i];
+  const gpos = forest.append(e.cm);
+  lp.set(digestToBytes(e.cm), LEAF_PAGE_HDR + i * 32);
+  const off = COMPACT_MEMO_HDR + i * COMPACT_MEMO_ENTRY;
+  mp[off] = 1;
+  mdv.setUint32(off + 1, gpos, true);
+  mp[off + 5] = MEMO_FLAG.DEPOSIT_SB;
+  mp.set(e.viewTag, off + 6);
+  mp.set(e.backup44, off + 20);
+}
+
+const pool = new Uint8Array(MASP_POOL_SIZE);
+pool.set(utf8(MAGIC.POOL), 0);
+const pdv = new DataView(pool.buffer);
+pool[14] = forest.sealedCount;
+pdv.setUint32(16, forest.nextSeq, true);
+pool.set(forest.digits, 20);
+for (let i = 0; i < ACTIVE_SLOTS; i++) pdv.setUint32(MASP_ACT_BP_OFF + i * 4, forest.activeBasePos[i], true);
+for (let i = 0; i < FOREST_SUBTREES; i++) pool.set(digestToBytes(forest.roots[i]), MASP_ROOTS_OFF + i * 32);
+
+const cfg = new Uint8Array(POOL_CONFIG_SIZE);
+cfg.set(utf8(MAGIC.CFG), 0);
+
+const ledger = AudrenLedgerState.fromGmaVerified({
+  poolData: pool,
+  cfgData: cfg,
+  leafPages: [lp],
+  nfPages: [],
+  memoPages: [mp],
+  ctPages: [null],
+});
+const rec = alice.recoverFromLedger(ledger);
+assert.equal(rec.unspent.length, 2);
+assert.equal(rec.unspent[0].amount, 1_500_000_000n);
+assert.equal(rec.unspent[1].amount, 250_000_000n);
+console.log(
+  `[gma-scanner] OK — Verified zero-indexer gMA reconstruction of MaspPool + LeafPage + CompactMemoPage (${rec.unspent.length} notes recovered purely from 32 B seed)`,
+);

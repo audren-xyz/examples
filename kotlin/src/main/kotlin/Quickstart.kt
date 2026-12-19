@@ -2,20 +2,31 @@ import xyz.audren.sdk.*
 
 fun main() {
     val seed = ByteArray(32) { 0x33 }
-    val wallet = deriveWalletFromSeed(seed)
-    val card = deriveSpendingCardFfi(seed, 0uL)
+    val wallet = audrenWalletFromSeed(seed)
     val programId = "AUDDNwUhY7YPFQ7iwFev8mM1mByrTyW84oeNqeSxH3De"
-    val pda = deriveCardPda(programId, card.lmsRoot, card.lmsI, card.recHash)
-    val sig = lmsCardSignPay(
-        card.cardSeed,
-        card.lmsI,
-        0u,
-        pda.address,
-        "11111111111111111111111111111111",
-        "So11111111111111111111111111111111111111112",
-        5_000_000uL,
-        null,
+    val poolPda = audrenPdaMaspPool(programId, 0u)
+    val reclaimDest = "11111111111111111111111111111111"
+    val nativeMint = ByteArray(32)
+
+    val card = audrenCardDerive(
+        programId,
+        seed,
+        0uL,
+        0u.toUByte(),
+        nativeMint,
+        reclaimDest,
+        216_000uL,
     )
-    check(sig.size == 2496)
-    println("[kotlin quickstart] OK — aud1=${wallet.compactAddress.take(24)}... card=${pda.address} lmsSig=${sig.size} B")
+    val reclaimSig = audrenCardSignReclaim(
+        programId,
+        seed,
+        0uL,
+        0u.toUByte(),
+        nativeMint,
+        reclaimDest,
+        216_000uL,
+    )
+    check(reclaimSig.size == 576)
+    check(audrenCardVerifyReclaim(card.cardId, card.cardPda, card.recoveryRoot, reclaimDest, reclaimSig))
+    println("[kotlin quickstart] OK — fullAddr=${wallet.fullAddress.take(24)}... maspPool=${poolPda.address} card=${card.cardPda} reclaimSig=${reclaimSig.size} B")
 }

@@ -1,9 +1,14 @@
-# Audren Examples — Agent Handbook
+# `audren-xyz/examples` — Agent Handbook
 
-Four-language parity showcase (`Rust`, `TypeScript`, `Swift`, `Kotlin`) targeting **Audren `v1.0.0`** (`PROTOCOL_VERSION = 1`).
+Runnable four-language parity examples for **Audren** (`v1.0.0`, `PROTOCOL_VERSION = 1`, `AUDDNwUhY7YPFQ7iwFev8mM1mByrTyW84oeNqeSxH3De`).
 
-## Rules
+## Verification Gate
 
-- Keep all four language examples aligned with `v1.0.0` (`audren-client@1.0.0`, sibling `audren/packages/sdk` matching published `@audren-xyz/sdk@1.12.0`, `AudrenSDK`, `xyz.audren:audren-sdk-kotlin:1.0.0`).
-- Verify EVERY example empirically (all 5 Rust binaries, all 14 TypeScript scripts, Swift `AudrenQuickstart`, Kotlin `QuickstartKt`) before committing.
-- Never hardcode private RPC URLs, funded keypairs, or external credentials.
+Always run all four languages against sibling `../audren` before pushing:
+
+```bash
+(cd rust && for b in quickstart shielded_transfer spending_card institutional_audit custom_escrow_cpi; do cargo +1.97.1 run --release --bin "$b" || exit 1; done)
+(cd typescript && CI=1 npx --yes pnpm@10 install && CI=1 npx --yes pnpm@10 test)
+(cd swift/quickstart && swift run AudrenQuickstart)
+(cd kotlin && gradle run --quiet)
+```

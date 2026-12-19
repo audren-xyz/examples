@@ -1,12 +1,27 @@
-use audren_client::pda::{escrow_pda, pool_pda, vault_auth_pda};
-use audren_core::{DEFAULT_PROGRAM_ID, ESCROW_FLAG_FEE_ON_OUTPUT, ESCROW_FLAG_HAS_FEE, ESCROW_FLAG_REFUND_LEFTOVER};
+use audren_client::pda::{defi_ticket_pda, escrow_auth_pda};
+use audren_client::AudrenWallet;
+use audren_core::{DEFAULT_PROGRAM_ID, WSOL_MINT};
+use audren_prover::{derive_asset_id, digest_to_bytes, hash_nullifier, sha256_slices, Kb};
 use solana_address::Address;
 
 fn main() {
+    let alice = AudrenWallet::from_seed(sha256_slices(&[b"ex/defi/alice"]));
     let pid = Address::new_from_array(DEFAULT_PROGRAM_ID);
-    let (pool, _) = pool_pda(&pid);
-    let (va, _) = vault_auth_pda(&pid);
-    let (esc7, eb7) = escrow_pda(&pid, 7);
-    let flags = ESCROW_FLAG_HAS_FEE | ESCROW_FLAG_FEE_ON_OUTPUT | ESCROW_FLAG_REFUND_LEFTOVER;
-    println!("0x0A ExecViaEscrow shard #7 ready: pool={pool} vault_auth={va} escrow={esc7} (bump={eb7}, flags=0x{flags:02x})");
+    let native_sol = derive_asset_id(&[0u8; 32]);
+    let wsol = derive_asset_id(&WSOL_MINT);
+
+    // Ephemeral unlinkable DeFi key + 146 B cold-recovery bundle + per-swap escrow & Heavy-DeFi Ticket PDAs
+    let eph = alice.derive_defi_ephemeral([0x19; 12]).expect("derive ephemeral DeFi bundle");
+    let nf1 = hash_nullifier(&alice.spend_sk(), &[Kb(42); 8], 0);
+    let nf1_bytes: [u8; 32] = digest_to_bytes(&nf1);
+
+    let (escrow_pda, esc_bump) = escrow_auth_pda(&pid, 0, &nf1_bytes);
+    let (ticket_pda, tkt_bump) = defi_ticket_pda(&pid, 0, &nf1_bytes);
+
+    println!(
+        "[rust custom_escrow_cpi] OK — src={:x?} dst={:x?} escrow={escrow_pda} (bump={esc_bump}) ticket={ticket_pda} (bump={tkt_bump}) ephPk={:02x?}",
+        native_sol.map(|x| x.0),
+        wsol.map(|x| x.0),
+        &digest_to_bytes(&eph.ephem_pk)[..6]
+    );
 }

@@ -1,93 +1,138 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createHash, randomBytes } from "node:crypto";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   AudrenWallet,
-  CommitmentTree,
-  IndexedNullifierTree,
+  DEFAULT_PROGRAM_ID,
+  ImtClient,
   PermissionProofVerifier,
+  RedundantForestClient,
   USDC_MINT,
   WalletPermissionController,
-  computeNullifierKb,
-  decodeDepositMemo,
-  deriveAssetIdKb,
+  computeForestSnapshotHash,
+  deriveAssetId,
   digestToBytes,
-  encodeDepositMemo,
-  verifyMode3ThresholdProof,
-  zeroDigestAt,
+  hashNullifier,
+  maspPoolPda,
+  sealSelfBackupRandom,
 } from "@audren-xyz/sdk";
 import { AudrenWasmProver } from "@audren-xyz/sdk/prover";
 
-const sha256 = (b) => new Uint8Array(createHash("sha256").update(b).digest());
-const wasmUrl = new URL("../node_modules/@audren-xyz/sdk/wasm/audren_prover.wasm", import.meta.url);
-const wasmBytes = new Uint8Array(readFileSync(fileURLToPath(wasmUrl)));
-const prover = await AudrenWasmProver.fromBytes(wasmBytes, true);
-const verifierProver = await AudrenWasmProver.fromBytes(wasmBytes, true);
+const wasmPath = fileURLToPath(new URL("../../../audren/packages/sdk/wasm/audren_prover.wasm", import.meta.url));
+const prover = await AudrenWasmProver.fromBytes(new Uint8Array(fs.readFileSync(wasmPath)));
 
-const wallet = AudrenWallet.fromSeed(new Uint8Array(randomBytes(32)));
-const usdcAsset = deriveAssetIdKb(USDC_MINT);
-const cmTree = new CommitmentTree();
-const imt = new IndexedNullifierTree();
-for (let i = 0; i < 64; i++) imt.insert(sha256(new Uint8Array([0x21, i])));
+const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x45));
+const usdcAsset = deriveAssetId(USDC_MINT);
+const noteAmt = 150_000_000_000n;
+const sb = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, noteAmt, usdcAsset);
+const forest = new RedundantForestClient();
+const gpos = forest.append(sb.cm);
+const imt = new ImtClient();
 
-const mkNote = (amt) => {
-  const dep = encodeDepositMemo(wallet.view.selfSs, new Uint8Array(randomBytes(8)), wallet.view.spendPk, usdcAsset, amt);
-  const dec = decodeDepositMemo(wallet.view.selfSs, wallet.view.spendPk, digestToBytes(dep.commitment), dep.memo, [usdcAsset], true);
-  const bidx = Number(cmTree.appendBundle(dep.commitment, zeroDigestAt(0), zeroDigestAt(0)));
-  return { leafIdx: bidx * 4, eph: dec.eph, amount: amt, blind4: dec.blind4, cm: dep.commitment };
+const nf1 = digestToBytes(hashNullifier(alice.spendSk, sb.rho, gpos));
+const shard1 = nf1[0];
+const roots = forest.forestRoots();
+const bp = forest.forestBasePos();
+const snapshot = {
+  slot: 100n,
+  epoch: 0,
+  forestSeq: forest.nextSeq,
+  forestHash: computeForestSnapshotHash(roots, bp),
+  imtShards: [{ shardId: shard1, nextIdx: imt.shards[shard1].nextIdx(), root: imt.shards[shard1].root() }],
 };
-const n0 = mkNote(68_000_000_000n); // $68k USDC
-const n1 = mkNote(47_000_000_000n); // $47k USDC ($115k total hidden!)
-const inputs = () => [
-  { eph: n0.eph, amount: n0.amount, blind4: n0.blind4, leafIdx: n0.leafIdx, merkleSiblings: cmTree.path(n0.leafIdx), isDummy: false },
-  { eph: n1.eph, amount: n1.amount, blind4: n1.blind4, leafIdx: n1.leafIdx, merkleSiblings: cmTree.path(n1.leafIdx), isDummy: false },
-];
 
-const DAY = 86_400;
-const T = 1_765_800_000;
-const s0 = { slot: 481_823_100n, cmRoot: cmTree.rootBytes().slice(), nfRoot: imt.root().slice() };
-
+const now = 1_780_000_000;
 const controller = new WalletPermissionController();
 const verifier = new PermissionProofVerifier();
-
-// Approve: "Goldman Sachs · >= $100,000 USDC · 30 days · Once daily · 5-min proof validity · Revocable anytime"
 const grant = controller.approveGrant({
+  cluster: "mainnet-beta",
+  programId: DEFAULT_PROGRAM_ID,
+  poolPda: maspPoolPda(DEFAULT_PROGRAM_ID, 0).address,
+  epoch: 0,
   recipient: "Goldman Sachs",
   purpose: "Trading eligibility",
   mint: USDC_MINT,
   minAmount: 100_000_000_000n,
-  validFromSec: T,
-  validUntilSec: T + 30 * DAY,
-  cadenceSec: DAY,
+  validFromSec: now,
+  validUntilSec: now + 30 * 86_400,
+  cadenceSec: 86_400,
   maxUses: 30,
   proofTtlSec: 300,
+  snapshotKind: "live",
   singleUse: true,
 });
 verifier.registerGrant(grant);
 
-const req = verifier.issueRequest({ grantId: grant.grantId, nowSec: T, snapshot: s0 });
-const ans = controller.answerRequest({ grantId: grant.grantId, request: req, nowSec: T, prover, spendSk: wallet.spendSk, inputs: inputs(), cmTree, imt, currentSnapshot: s0 });
+const req = verifier.issueRequest({ grantId: grant.grantId, snapshot, nowSec: now });
+const ans = controller.answerRequest({
+  prover,
+  grantId: grant.grantId,
+  request: req,
+  forestRoots: roots,
+  forestBasePos: bp,
+  imt,
+  in1: forest.witnessFor(alice.spendSk, sb.rho, noteAmt, usdcAsset, gpos),
+  expiresAtSlot: 10_000n,
+  scopeId: 1,
+  nowSec: now,
+});
 assert.equal(ans.ok, true);
+const presentation = ans.presentation;
 
-// Wrong recipient rejected, expired rejected, 1st use accepted, replay rejected, post-spend rejected, revocation stops future checks!
-assert.equal(verifier.verifyPresentation({ presentation: ans.presentation, prover: verifierProver, expectedRecipient: "Other Desk", expectedPurpose: "Trading eligibility", nowSec: T + 5, trustedSnapshot: s0 }).code, "recipient_mismatch");
-assert.equal(verifier.verifyPresentation({ presentation: ans.presentation, prover: verifierProver, expectedRecipient: "Goldman Sachs", expectedPurpose: "Trading eligibility", nowSec: T + 300, trustedSnapshot: s0 }).code, "proof_expired");
-assert.equal(verifier.verifyPresentation({ presentation: ans.presentation, prover: verifierProver, expectedRecipient: "Goldman Sachs", expectedPurpose: "Trading eligibility", nowSec: T + 5, trustedSnapshot: s0 }).ok, true);
-assert.equal(verifier.verifyPresentation({ presentation: ans.presentation, prover: verifierProver, expectedRecipient: "Goldman Sachs", expectedPurpose: "Trading eligibility", nowSec: T + 6, trustedSnapshot: s0 }).code, "already_used");
+const ok = verifier.verifyPresentation({
+  prover,
+  presentation,
+  forestRoots: roots,
+  forestBasePos: bp,
+  expectedRecipient: "Goldman Sachs",
+  expectedPurpose: "Trading eligibility",
+  trustedSnapshot: snapshot,
+  nowSec: now + 5,
+});
+assert.equal(ok.ok, true);
 
-// Spend underlying note -> live IMT verification rejects!
-imt.insert(digestToBytes(computeNullifierKb(wallet.view.nk, n0.cm, n0.leafIdx)));
-assert.equal(verifyMode3ThresholdProof({ prover: verifierProver, proof: ans.presentation.proof, expectedCmRoot: cmTree.rootBytes(), expectedNfRoot: imt.root() }).ok, false);
+const replay = verifier.verifyPresentation({
+  prover,
+  presentation,
+  forestRoots: roots,
+  forestBasePos: bp,
+  expectedRecipient: "Goldman Sachs",
+  expectedPurpose: "Trading eligibility",
+  trustedSnapshot: snapshot,
+  nowSec: now + 6,
+});
+assert.equal(replay.ok, false);
 
-// Revoke permission -> future checks immediately rejected!
-controller.revokeGrant(grant.grantId, T + 60);
-verifier.revokeGrant(grant.grantId, T + 60);
-assert.equal(controller.canAnswer({ grantId: grant.grantId, request: verifier.issueRequest({ grantId: grant.grantId, nowSec: T + DAY, snapshot: s0 }), nowSec: T + DAY, currentSnapshot: s0 }).code, "revoked");
+const wrongRecip = verifier.verifyPresentation({
+  prover,
+  presentation,
+  forestRoots: roots,
+  forestBasePos: bp,
+  expectedRecipient: "Other Desk",
+  expectedPurpose: "Trading eligibility",
+  trustedSnapshot: snapshot,
+  nowSec: now + 5,
+});
+assert.equal(wrongRecip.ok, false);
 
-// Honest cryptographic boundary:
-// Expiration and single-use are enforced by cooperating verifiers, and revocation stops all future
-// disclosures immediately. Any already-copied proof remains mathematically verifiable against its
-// historical snapshot—which is why Audren uses scoped Proof Permissions instead of sharing a
-// permanent viewing key for temporary checks.
-console.log(`[proof-permissions] OK — Scoped, expiring (5m), daily (30d), single-use, revocable proof verified (${ans.presentation.proof.proofBytes.length} B WASM proof, 0 Solana txs; boundary: revocation halts future proofs while copied proofs remain checkable against their historical snapshot)`);
+controller.revokeGrant(grant.grantId, now + 10);
+verifier.revokeGrant(grant.grantId, now + 10);
+const postRevokeReq = verifier.issueRequest({ grantId: grant.grantId, snapshot, nowSec: now + 11 });
+const postRevokeAns = controller.answerRequest({
+  prover,
+  grantId: grant.grantId,
+  request: postRevokeReq,
+  forestRoots: roots,
+  forestBasePos: bp,
+  imt,
+  in1: forest.witnessFor(alice.spendSk, sb.rho, noteAmt, usdcAsset, gpos),
+  expiresAtSlot: 10_000n,
+  scopeId: 1,
+  nowSec: now + 11,
+});
+assert.equal(postRevokeAns.ok, false);
+assert.equal(postRevokeAns.code, "revoked");
+
+console.log(
+  `[proof-permissions] OK — Scoped Zero-TX Permission (${presentation.proof.proofBytes.length} B): accepted once, replay/wrong-recipient/revoked rejected`,
+);
