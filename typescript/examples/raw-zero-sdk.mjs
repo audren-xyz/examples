@@ -35,13 +35,13 @@ const tagOf = (name) => {
   return anchorIx.discriminator[0];
 };
 
-// 1. Encode raw `0x0B InitLeafPage` (epoch=0, page_id=1, bump=254) with pure Node Buffer
+// 1. Encode raw `0x0B InitLeafPage` (epoch=0, page_id=1, canonical PDA bump=255) with pure Node Buffer
 const initLeafPage = Buffer.alloc(10);
 initLeafPage[0] = tagOf("initLeafPage"); // 0x0B
 initLeafPage.writeUInt32LE(0, 1);        // epoch = 0
 initLeafPage.writeUInt32LE(1, 5);        // page_id = 1
-initLeafPage[9] = 254;                   // canonical bump
-assert.equal(initLeafPage.toString("hex"), "0b0000000001000000fe");
+initLeafPage[9] = 255;                   // canonical bump
+assert.equal(initLeafPage.toString("hex"), "0b0000000001000000ff");
 
 // 2. Encode raw `0x03 DepositMasp` using canonical KoalaBear limbs (< 0x7F000001)
 // Layout: tag(1) + flags(1) + gross_amount(8) + owner_pk(32) + rho(32) = 74 B
@@ -58,8 +58,8 @@ for (let i = 0; i < 8; i++) {
   assert.ok(depositIx.readUInt32LE(42 + i * 4) < KOALABEAR_P);
 }
 
-// 3. Parse a synthetic 8,448 B `MaspPool` (`AUDRMSP1`) header with zero SDK dependencies
-const poolBuf = Buffer.alloc(8448);
+// 3. Parse a synthetic 8,432 B `MaspPool` (`AUDRMSP1`) header with zero SDK dependencies
+const poolBuf = Buffer.alloc(8432);
 poolBuf.write("AUDRMSP1", 0, "ascii");
 poolBuf.writeUInt32LE(0, 8);  // epoch = 0
 poolBuf.writeUInt32LE(4, 16); // next_seq = 4
