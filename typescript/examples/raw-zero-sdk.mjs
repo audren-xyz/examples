@@ -43,7 +43,14 @@ initLeafPage.writeUInt32LE(1, 5);        // page_id = 1
 initLeafPage[9] = 255;                   // canonical bump
 assert.equal(initLeafPage.toString("hex"), "0b0000000001000000ff");
 
-// 2. Encode raw `0x03 DepositMasp` using canonical KoalaBear limbs (< 0x7F000001)
+// 2. Verify exact 0x03 DepositMasp account ordering in Anchor IDL & encode canonical KoalaBear limbs (< 0x7F000001)
+// Base Native SOL account order (indices 0..=7): depositor, maspPool, rootHist, poolConfig, assetVault, vaultAuth, systemProgram, leafPage
+// For SPL/Token-2022 deposits, insert [userAta (w), vaultAta (w), mint (r), tokenProgram (r)] after systemProgram and before leafPage.
+const depositIdl = anchorIdl.instructions.find((i) => i.name === "depositMasp");
+assert.deepEqual(
+  depositIdl.accounts.map((a) => a.name),
+  ["depositor", "maspPool", "rootHist", "poolConfig", "assetVault", "vaultAuth", "systemProgram", "leafPage"],
+);
 // Layout: tag(1) + flags(1) + gross_amount(8) + owner_pk(32) + rho(32) = 74 B
 const ownerLimbs = [0x11223344, 0x22334455, 0x33445566, 0x44556677, 0x55667788, 0x66778899, 0x01020304, 0x7effffff];
 const rhoLimbs = [0x0a0b0c0d, 0x1a1b1c1d, 0x2a2b2c2d, 0x3a3b3c3d, 0x4a4b4c4d, 0x5a5b5c5d, 0x6a6b6c6d, 0x7a7b7c7d];

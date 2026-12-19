@@ -7,8 +7,10 @@ use solana_address::Address;
 fn main() {
     let alice = AudrenWallet::from_seed(sha256_slices(&[b"ex/defi/alice"]));
     let pid = Address::new_from_array(DEFAULT_PROGRAM_ID);
-    let native_sol = derive_asset_id(&[0u8; 32]);
-    let wsol = derive_asset_id(&WSOL_MINT);
+    // Outbound DeFi escrows (0x05 ExecViaEscrowMasp / 0x0D OpenDefiEscrow) operate on SPL or
+    // compatible Token-2022 mints (not Native SOL — wrap to WSOL first for SOL trades).
+    let src_spl = derive_asset_id(&WSOL_MINT);
+    let dst_spl = derive_asset_id(&sha256_slices(&[b"ex/defi/custom_output_spl_mint"]));
 
     // Ephemeral unlinkable DeFi key + 146 B cold-recovery bundle + per-swap escrow & Heavy-DeFi Ticket PDAs
     let eph = alice.derive_defi_ephemeral([0x19; 12]).expect("derive ephemeral DeFi bundle");
@@ -20,8 +22,8 @@ fn main() {
 
     println!(
         "[rust custom_escrow_cpi] OK — src={:x?} dst={:x?} escrow={escrow_pda} (bump={esc_bump}) ticket={ticket_pda} (bump={tkt_bump}) ephPk={:02x?}",
-        native_sol.map(|x| x.0),
-        wsol.map(|x| x.0),
+        src_spl.map(|x| x.0),
+        dst_spl.map(|x| x.0),
         &digest_to_bytes(&eph.ephem_pk)[..6]
     );
 }

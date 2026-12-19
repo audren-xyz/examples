@@ -41,7 +41,8 @@ const receipt = createPaymentReceipt({
   amount: noteAmt,
   mint: USDC_MINT,
 });
-assert.equal(verifyPaymentReceipt(receipt, digestToBytes(sb.cm)).ok, true);
+assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: digestToBytes(sb.cm) }).ok, true);
+assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: new Uint8Array(32) }).ok, false);
 
 // Mode 3: Zero-TX Threshold Proof of Holdings (>= 100,000 USDC, exact balance stays hidden!)
 const nf1 = digestToBytes(hashNullifier(alice.nk, sb.rho, gpos));

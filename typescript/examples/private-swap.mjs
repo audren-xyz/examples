@@ -19,6 +19,7 @@ const quoteUrl = router.buildQuoteUrl({
   outputMint: USDC_MINT,
   amount: 100_000_000n,
   slippageBps: 100,
+  userAuthority: escrow.address,
 });
 assert.equal(SUPPORTED_AGGREGATORS.length, 6);
 assert.ok(quoteUrl.includes(WSOL_MINT) && quoteUrl.includes(USDC_MINT));

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import {
-  AudrenWallet,
   USDC_MINT,
   createBearerClaimLink,
   decodeBearerLink,
@@ -19,7 +18,6 @@ const decoded = decodeBearerLink(created.link);
 assert.ok(decoded);
 const keys = deriveBearerNoteKeys(decoded.bearerSeed);
 assert.deepEqual(keys.wallet.ownerPk, created.wallet.ownerPk);
-
-const bearerWallet = AudrenWallet.fromSeed(decoded.bearerSeed);
-assert.ok(bearerWallet.fullAddress().startsWith("audpq1"));
+assert.equal(keys.wallet.fullAddress(), created.wallet.fullAddress());
+assert.ok(keys.wallet.fullAddress().startsWith("audpq1"));
 console.log(`[bearer-notes] OK — Portable zero-KEM Claim Link ${created.link.slice(0, 26)}... verified via URL fragment`);

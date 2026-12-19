@@ -38,7 +38,8 @@ const receipt = createPaymentReceipt({
   amount: invoiceAmount,
   mint: USDC_MINT,
 });
-assert.equal(verifyPaymentReceipt(receipt, digestToBytes(expectedCm)).ok, true);
+assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: digestToBytes(expectedCm) }).ok, true);
+assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: new Uint8Array(32) }).ok, false);
 console.log(
   `[merchant-invoicing] OK — $49.99 private USDC payment (${sealed.mail1166.length} B X-Wing mail, invRef="${decodeInvRefUtf8(opened.note.invRef)}" via audivk1) + verifiable Mode 1 receipt`,
 );
