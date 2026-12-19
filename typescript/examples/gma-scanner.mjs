@@ -19,6 +19,7 @@ import {
   USDC_MINT,
   deriveAssetId,
   digestToBytes,
+  scanLedgerWithFvk,
   sealSelfBackupRandom,
 } from "@audren-xyz/sdk";
 
@@ -27,8 +28,8 @@ const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x52));
 const solAsset = deriveAssetId(new Uint8Array(32));
 const usdcAsset = deriveAssetId(USDC_MINT);
 
-const d1 = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, 1_500_000_000n, solAsset);
-const d2 = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, 250_000_000n, usdcAsset);
+const d1 = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, 1_500_000_000n, solAsset);
+const d2 = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, 250_000_000n, usdcAsset);
 const entries = [d1, d2];
 
 const forest = new RedundantForestClient();
@@ -51,7 +52,7 @@ for (let i = 0; i < entries.length; i++) {
   mdv.setUint32(off + 1, gpos, true);
   mp[off + 5] = MEMO_FLAG.DEPOSIT_SB;
   mp.set(e.viewTag, off + 6);
-  mp.set(e.backup44, off + 20);
+  mp.set(e.backup55, off + 9);
 }
 
 const pool = new Uint8Array(MASP_POOL_SIZE);
@@ -78,6 +79,11 @@ const rec = alice.recoverFromLedger(ledger);
 assert.equal(rec.unspent.length, 2);
 assert.equal(rec.unspent[0].amount, 1_500_000_000n);
 assert.equal(rec.unspent[1].amount, 250_000_000n);
+// Watch-only FullViewingKey (`audfvk1...`, ZERO spend_sk!) recovers the exact same balance & nullifiers!
+const watchRec = scanLedgerWithFvk(alice.exportFvk(), ledger);
+assert.equal(watchRec.unspent.length, 2);
+assert.equal(watchRec.unspent[0].amount, 1_500_000_000n);
+assert.equal(watchRec.unspent[1].amount, 250_000_000n);
 console.log(
-  `[gma-scanner] OK — Verified zero-indexer gMA reconstruction of MaspPool + LeafPage + CompactMemoPage (${rec.unspent.length} notes recovered purely from 32 B seed)`,
+  `[gma-scanner] OK — Verified zero-indexer gMA reconstruction of MaspPool + LeafPage + CompactMemoPage (${rec.unspent.length} notes recovered from seed AND watch-only audfvk1)`,
 );

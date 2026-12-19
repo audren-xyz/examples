@@ -19,8 +19,8 @@ const payer = "11111111111111111111111111111111";
 const merchant = "So11111111111111111111111111111111111111112";
 const solAsset = deriveAssetId(new Uint8Array(32));
 
-// 1. DepositMasp: 1 TX today (~624 B) AND 1 TX under ML-DSA-44 (~4,294 B < 8,192 B!)
-const sb = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, 10_000_000n, solAsset);
+// 1. DepositMasp: 1 TX today (~635 B) AND 1 TX under ML-DSA-44 (~4,305 B < 8,192 B!)
+const sb = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, 10_000_000n, solAsset);
 const depIx = ixDepositMasp({
   depositor: payer,
   epoch: 0,
@@ -29,7 +29,7 @@ const depIx = ixDepositMasp({
   ownerPk: alice.ownerPk,
   rho: sb.rho,
   leafPageId: 0,
-  sb44: { viewTag: sb.viewTag, backup44: sb.backup44, memoPageId: 0 },
+  sb55: { viewTag: sb.viewTag, backup55: sb.backup55, memoPageId: 0 },
 });
 const depWireV2Pq = depIx.data.length + 500 + ML_DSA_44_SIGNER_BYTES;
 assert.ok(depWireV2Pq < 8_192, "DepositMasp MUST fit in 1 TX under SIMD-0742 + ML-DSA-44!");
@@ -40,7 +40,7 @@ const card = alice.deriveSpendingCard({
   assetKind: ASSET_KIND.NATIVE_SOL,
   mintKey: new Uint8Array(32),
   reclaimDest: payer,
-  inactivitySlots: 216_000n,
+  inactivitySlots: 432_000n,
 });
 const cfgHash = computeCardConfigHash({
   assetKind: ASSET_KIND.NATIVE_SOL,
@@ -48,7 +48,7 @@ const cfgHash = computeCardConfigHash({
   wotsRoot: card.root,
   recoveryRoot: card.recoveryRoot,
   reclaimDest: payer,
-  inactivitySlots: 216_000n,
+  inactivitySlots: 432_000n,
 });
 const cPda = cardPda(DEFAULT_PROGRAM_ID, card.cardId, cfgHash).address;
 const proof = new Uint8Array(CARD_PROOF_LEN);

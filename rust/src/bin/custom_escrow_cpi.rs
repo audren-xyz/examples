@@ -12,7 +12,7 @@ fn main() {
 
     // Ephemeral unlinkable DeFi key + 146 B cold-recovery bundle + per-swap escrow & Heavy-DeFi Ticket PDAs
     let eph = alice.derive_defi_ephemeral([0x19; 12]).expect("derive ephemeral DeFi bundle");
-    let nf1 = hash_nullifier(&alice.spend_sk(), &[Kb(42); 8], 0);
+    let nf1 = hash_nullifier(&alice.nk(), &[Kb(42); 8], 0);
     let nf1_bytes: [u8; 32] = digest_to_bytes(&nf1);
 
     let (escrow_pda, esc_bump) = escrow_auth_pda(&pid, 0, &nf1_bytes);

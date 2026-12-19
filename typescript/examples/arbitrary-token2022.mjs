@@ -26,6 +26,7 @@ const regIx = ixRegisterAssetVault({
   tokenProg: TOKEN_2022_PROGRAM_ID,
 });
 assert.equal(regIx.data[0], 0x02);
+assert.equal(regIx.data.length, 83);
 
 // Exact Token-2022 ceiling fee accounting for 1-hop shield & 1-hop SpendMasp partial withdrawal
 const gross = 100_000_000n;
@@ -33,7 +34,7 @@ const fee = computeToken2022TransferFee(gross, 250, 10_000_000n);
 assert.equal(fee, 2_500_000n);
 const netShielded = gross - fee;
 
-const sb = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, netShielded, t22AssetId);
+const sb = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, netShielded, t22AssetId);
 const depIx = ixDepositMasp({
   depositor: payer,
   epoch: 0,
@@ -45,7 +46,7 @@ const depIx = ixDepositMasp({
   ownerPk: alice.ownerPk,
   rho: sb.rho,
   leafPageId: 0,
-  sb44: { viewTag: sb.viewTag, backup44: sb.backup44, memoPageId: 0 },
+  sb55: { viewTag: sb.viewTag, backup55: sb.backup55, memoPageId: 0 },
 });
 assert.equal(depIx.data[0], 0x03);
 const vaultAddr = assetVaultPda(DEFAULT_PROGRAM_ID, 0, t22AssetId).address;

@@ -19,12 +19,12 @@ const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x11));
 const bob = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x22));
 const solAsset = deriveAssetId(new Uint8Array(32));
 
-const dep = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, 2_000_000_000n, solAsset);
+const dep = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, 2_000_000_000n, solAsset);
 const forest = new RedundantForestClient();
 const gpos = forest.append(dep.cm);
 
-const chg = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, 500_000_000n, solAsset);
-const bobOut = sealSelfBackupRandom(bob.spendSk, bob.ownerPk, 1_500_000_000n, solAsset);
+const chg = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, 500_000_000n, solAsset);
+const bobOut = sealSelfBackupRandom(bob.selfBackupKey, bob.ownerPk, 1_500_000_000n, solAsset);
 const domainCtx = computeSpendCtx({
   epoch: 0,
   suiteId: SUITE_1IN_UNION,
@@ -39,7 +39,7 @@ const proved = prover.proveSpend({
   domainCtx,
   forestRoots: forest.forestRoots(),
   forestBasePos: forest.forestBasePos(),
-  in1: forest.witnessFor(alice.spendSk, dep.rho, 2_000_000_000n, solAsset, gpos),
+  in1: forest.witnessFor(alice.spendSk, alice.nk, dep.rho, 2_000_000_000n, solAsset, gpos),
   chgOwnerPk: alice.ownerPk,
   chgRho: chg.rho,
   chgAmount: 500_000_000n,
@@ -67,4 +67,6 @@ const ok = prover.verifySpend({
   proofBytes: proved.proofBytes,
 });
 assert.equal(ok, true);
-console.log(`[quickstart] OK — SUITE_1IN_UNION WASM proof=${proved.proofBytes.length} B (0 B setup, verify=${ok})`);
+assert.ok(alice.fvkBech32().startsWith("audfvk1"));
+assert.ok(alice.ivkBech32().startsWith("audivk1"));
+console.log(`[quickstart] OK — SUITE_1IN_UNION WASM proof=${proved.proofBytes.length} B (0 B setup, verify=${ok}, FVK=${alice.fvkBech32().slice(0, 14)}...)`);

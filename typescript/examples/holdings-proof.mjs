@@ -26,7 +26,7 @@ const prover = await AudrenWasmProver.fromBytes(new Uint8Array(fs.readFileSync(w
 const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x41));
 const usdcAsset = deriveAssetId(USDC_MINT);
 const noteAmt = 150_000_000_000n; // 150,000 USDC
-const sb = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, noteAmt, usdcAsset);
+const sb = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, noteAmt, usdcAsset);
 
 const forest = new RedundantForestClient();
 const gpos = forest.append(sb.cm);
@@ -44,7 +44,7 @@ const receipt = createPaymentReceipt({
 assert.equal(verifyPaymentReceipt(receipt, digestToBytes(sb.cm)).ok, true);
 
 // Mode 3: Zero-TX Threshold Proof of Holdings (>= 100,000 USDC, exact balance stays hidden!)
-const nf1 = digestToBytes(hashNullifier(alice.spendSk, sb.rho, gpos));
+const nf1 = digestToBytes(hashNullifier(alice.nk, sb.rho, gpos));
 const shard1 = nf1[0];
 const roots = forest.forestRoots();
 const bp = forest.forestBasePos();
@@ -62,7 +62,7 @@ const proof = generateMode3ThresholdProof({
   forestRoots: roots,
   forestBasePos: bp,
   imt,
-  in1: forest.witnessFor(alice.spendSk, sb.rho, noteAmt, usdcAsset, gpos),
+  in1: forest.witnessFor(alice.spendSk, alice.nk, sb.rho, noteAmt, usdcAsset, gpos),
   threshold: 100_000_000_000n,
   expiresAtSlot: 10_000n,
   verifierId: sha256Slices(new TextEncoder().encode("exchange.example")),

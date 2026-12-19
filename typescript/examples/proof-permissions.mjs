@@ -24,12 +24,12 @@ const prover = await AudrenWasmProver.fromBytes(new Uint8Array(fs.readFileSync(w
 const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x45));
 const usdcAsset = deriveAssetId(USDC_MINT);
 const noteAmt = 150_000_000_000n;
-const sb = sealSelfBackupRandom(alice.spendSk, alice.ownerPk, noteAmt, usdcAsset);
+const sb = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, noteAmt, usdcAsset);
 const forest = new RedundantForestClient();
 const gpos = forest.append(sb.cm);
 const imt = new ImtClient();
 
-const nf1 = digestToBytes(hashNullifier(alice.spendSk, sb.rho, gpos));
+const nf1 = digestToBytes(hashNullifier(alice.nk, sb.rho, gpos));
 const shard1 = nf1[0];
 const roots = forest.forestRoots();
 const bp = forest.forestBasePos();
@@ -71,7 +71,7 @@ const ans = controller.answerRequest({
   forestRoots: roots,
   forestBasePos: bp,
   imt,
-  in1: forest.witnessFor(alice.spendSk, sb.rho, noteAmt, usdcAsset, gpos),
+  in1: forest.witnessFor(alice.spendSk, alice.nk, sb.rho, noteAmt, usdcAsset, gpos),
   expiresAtSlot: 10_000n,
   scopeId: 1,
   nowSec: now,
@@ -125,7 +125,7 @@ const postRevokeAns = controller.answerRequest({
   forestRoots: roots,
   forestBasePos: bp,
   imt,
-  in1: forest.witnessFor(alice.spendSk, sb.rho, noteAmt, usdcAsset, gpos),
+  in1: forest.witnessFor(alice.spendSk, alice.nk, sb.rho, noteAmt, usdcAsset, gpos),
   expiresAtSlot: 10_000n,
   scopeId: 1,
   nowSec: now + 11,

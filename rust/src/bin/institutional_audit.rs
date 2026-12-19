@@ -18,7 +18,7 @@ fn main() {
 
     // 1. Shield 15 SOL into the unified Forest
     let amount = 15_000_000_000u64;
-    let (rho, cm, _vt, _sb44) = alice
+    let (rho, cm, _vt, _sb55) = alice
         .seal_self_backup(amount, asset, [0x61; 12])
         .expect("seal self backup");
     let mut forest = RedundantForestClient::new();
@@ -31,13 +31,15 @@ fn main() {
     let receipt = PaymentReceipt::build(0, gpos, &alice.owner_pk(), &rho, amount, mint);
     assert!(receipt.verify(Some(&digest_to_bytes(&cm))));
 
-    // Mode 2: Separated Read-Only View Key (decrypts SelfBackup credits without spend_sk!)
+    // Mode 2: Separated Watch-Only FullViewingKey (`audfvk1...`, ZERO spend_sk!) + Merchant IVK (`audivk1...`)
     let view_key = alice.read_only_view_key();
-    assert_eq!(view_key.owner_pk, alice.owner_pk());
+    assert_eq!(view_key.owner_pk(), alice.owner_pk());
+    assert!(view_key.fvk_bech32().starts_with("audfvk1"));
+    assert!(view_key.ivk_bech32().starts_with("audivk1"));
 
     // Mode 3: Scoped Zero-TX Proof Permission (`>= 10 SOL`, recipient-bound, expiring, single-use!)
-    let in1 = forest.witness_for(alice.spend_sk(), rho, amount, asset, gpos);
-    let nf1 = digest_to_bytes(&hash_nullifier(&alice.spend_sk(), &rho, gpos));
+    let in1 = forest.witness_for(alice.spend_sk(), alice.nk(), rho, amount, asset, gpos);
+    let nf1 = digest_to_bytes(&hash_nullifier(&alice.nk(), &rho, gpos));
     let shard1 = nf1[0];
     let roots = forest.forest_roots();
     let bp = forest.forest_base_pos();

@@ -3,9 +3,11 @@ import {
   AudrenWallet,
   USDC_MINT,
   createPaymentReceipt,
+  decodeInvRefUtf8,
   deriveAssetId,
   digestToBytes,
   hashNoteU64,
+  normalizeInvRef,
   sendStealthXwingRandom,
   verifyPaymentReceipt,
 } from "@audren-xyz/sdk";
@@ -13,11 +15,19 @@ import {
 const merchant = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x71));
 const usdcAsset = deriveAssetId(USDC_MINT);
 const invoiceAmount = 49_990_000n; // $49.99 USDC
+const invRef = normalizeInvRef("INV-2026-42");
 
-// Customer seals a private payment to the merchant's public X-Wing address
-const sealed = sendStealthXwingRandom(merchant.ownerPk, merchant.xwingPk, invoiceAmount, usdcAsset);
+// Customer seals a private payment with an encrypted 88-bit invoice reference (0 extra rent!)
+const sealed = sendStealthXwingRandom(merchant.ownerPk, merchant.xwingPk, invoiceAmount, usdcAsset, invRef);
 const expectedCm = hashNoteU64(merchant.ownerPk, sealed.rho, invoiceAmount, usdcAsset);
 assert.deepEqual(sealed.cm, expectedCm);
+
+// Merchant's watch-only IncomingViewingKey (`audivk1...`, ZERO spend_sk, ZERO nk!) decrypts the payment & invoice reference
+const scanner = merchant.exportIvk().buildXwingScanner();
+const opened = scanner.scanMail(sealed.mail1166, expectedCm);
+assert.ok(opened);
+assert.equal(opened.note.amount, invoiceAmount);
+assert.equal(decodeInvRefUtf8(opened.note.invRef), "INV-2026-42");
 
 // Customer shares a Mode 1 Payment Receipt binding exact commitment & amount to the invoice
 const receipt = createPaymentReceipt({
@@ -30,5 +40,5 @@ const receipt = createPaymentReceipt({
 });
 assert.equal(verifyPaymentReceipt(receipt, digestToBytes(expectedCm)).ok, true);
 console.log(
-  `[merchant-invoicing] OK — $49.99 private USDC payment (${sealed.mail1155.length} B X-Wing mail) + verifiable Mode 1 receipt`,
+  `[merchant-invoicing] OK — $49.99 private USDC payment (${sealed.mail1166.length} B X-Wing mail, invRef="${decodeInvRefUtf8(opened.note.invRef)}" via audivk1) + verifiable Mode 1 receipt`,
 );

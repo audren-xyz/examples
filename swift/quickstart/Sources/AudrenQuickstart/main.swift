@@ -3,7 +3,7 @@ import AudrenSDK
 
 let seed = Data(repeating: 0x33, count: 32)
 let wallet = try audrenWalletFromSeed(masterSeed: seed)
-let programId = "AUDDNwUhY7YPFQ7iwFev8mM1mByrTyW84oeNqeSxH3De"
+let programId = "AUDReapbi3T33idXqbFxdYTPrZ2sgoVq2RvZ9R5Gk4Nt"
 let poolPda = try audrenPdaMaspPool(programId: programId, epoch: 0)
 let reclaimDest = "11111111111111111111111111111111"
 let nativeMint = Data(repeating: 0, count: 32)
@@ -34,5 +34,7 @@ let ok = try audrenCardVerifyReclaim(
     reclaimDest: reclaimDest,
     sig576: reclaimSig
 )
+assert(wallet.fvkBech32.hasPrefix("audfvk1"))
+assert(wallet.ivkBech32.hasPrefix("audivk1"))
 assert(ok)
-print("[swift quickstart] OK — fullAddr=\(wallet.fullAddress.prefix(24))... maspPool=\(poolPda.address) card=\(card.cardPda) reclaimSig=\(reclaimSig.count) B")
+print("[swift quickstart] OK — fullAddr=\(wallet.fullAddress.prefix(24))... fvk=\(wallet.fvkBech32.prefix(14))... maspPool=\(poolPda.address) card=\(card.cardPda) reclaimSig=\(reclaimSig.count) B")

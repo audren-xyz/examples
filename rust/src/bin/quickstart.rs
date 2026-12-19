@@ -10,13 +10,13 @@ fn main() {
     let bob = AudrenWallet::from_seed(sha256_slices(&[b"ex/quickstart/bob"]));
     let sol_asset = derive_asset_id(&[0u8; 32]);
 
-    let (rho, cm, view_tag, backup44) =
+    let (rho, cm, view_tag, backup55) =
         alice.seal_self_backup(2_000_000_000, sol_asset, [0x11; 12]).expect("seal self backup");
     let mut forest = RedundantForestClient::new();
     let gpos = forest.append(cm);
     assert_eq!(gpos, 0);
 
-    let in1 = forest.witness_for(alice.spend_sk(), rho, 2_000_000_000, sol_asset, gpos);
+    let in1 = forest.witness_for(alice.spend_sk(), alice.nk(), rho, 2_000_000_000, sol_asset, gpos);
     let domain_ctx = b"audren/example/quickstart".to_vec();
     let wit = AudrenSpendWitness {
         suite_id: SUITE_1IN_UNION,
@@ -63,6 +63,6 @@ fn main() {
         "[rust quickstart] OK — SUITE_1IN_UNION proof={} B (0 B setup, viewTag={:02x?}, backup={} B)",
         proof.len(),
         view_tag,
-        backup44.len()
+        backup55.len()
     );
 }

@@ -20,10 +20,10 @@ const anchorIdl = JSON.parse(readFileSync(anchorIdlPath, "utf8"));
 const codamaIdl = JSON.parse(readFileSync(codamaIdlPath, "utf8"));
 
 const PROGRAM_ID = anchorIdl.address;
-assert.equal(PROGRAM_ID, "AUDDNwUhY7YPFQ7iwFev8mM1mByrTyW84oeNqeSxH3De");
+assert.equal(PROGRAM_ID, "AUDReapbi3T33idXqbFxdYTPrZ2sgoVq2RvZ9R5Gk4Nt");
 assert.equal(codamaIdl.program.publicKey, PROGRAM_ID);
-assert.equal(anchorIdl.instructions.length, 18);
-assert.equal(codamaIdl.program.instructions.length, 18);
+assert.equal(anchorIdl.instructions.length, 22);
+assert.equal(codamaIdl.program.instructions.length, 22);
 
 const tagOf = (name) => {
   const anchorIx = anchorIdl.instructions.find((i) => i.name === name);
@@ -58,7 +58,14 @@ for (let i = 0; i < 8; i++) {
   assert.ok(depositIx.readUInt32LE(42 + i * 4) < KOALABEAR_P);
 }
 
-// 3. Parse a synthetic 8,432 B `MaspPool` (`AUDRMSP1`) header with zero SDK dependencies
+// 3. Encode raw `0x16 PinCheckpoint` (1 B) and verify resumable tags `0x13`/`0x14`/`0x15` directly from both IDLs
+assert.equal(tagOf("startResumableSpend"), 0x13);
+assert.equal(tagOf("finishResumableSpend"), 0x14);
+assert.equal(tagOf("closeProofState"), 0x15);
+const pinCkptIx = Buffer.from([tagOf("pinCheckpoint")]);
+assert.equal(pinCkptIx.toString("hex"), "16");
+
+// 4. Parse a synthetic 8,432 B `MaspPool` (`AUDRMSP1`) header with zero SDK dependencies
 const poolBuf = Buffer.alloc(8432);
 poolBuf.write("AUDRMSP1", 0, "ascii");
 poolBuf.writeUInt32LE(0, 8);  // epoch = 0
@@ -69,5 +76,5 @@ assert.equal(poolBuf.readUInt32LE(16), 4);
 assert.equal(poolBuf.readUInt32LE(32), 2);
 
 console.log(
-  `[raw-zero-sdk] OK — Verified Anchor + Codama IDLs (18 instructions, ${PROGRAM_ID}), encoded 0x0B InitLeafPage (${initLeafPage.length} B) & 0x03 DepositMasp (${depositIx.length} B) with ZERO SDK & ZERO Gateway`,
+  `[raw-zero-sdk] OK — Verified Anchor + Codama IDLs (22 instructions, ${PROGRAM_ID}), encoded 0x0B InitLeafPage (${initLeafPage.length} B), 0x03 DepositMasp (${depositIx.length} B), & 0x16 PinCheckpoint (1 B) with ZERO SDK & ZERO Gateway`,
 );
