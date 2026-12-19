@@ -9,6 +9,7 @@ import {
   USDC_MINT,
   computeForestSnapshotHash,
   createPaymentReceipt,
+  createSelectiveDisclosureBundle,
   deriveAssetId,
   digestToBytes,
   generateMode3ThresholdProof,
@@ -17,6 +18,7 @@ import {
   sha256Slices,
   verifyMode3ThresholdProof,
   verifyPaymentReceipt,
+  verifySelectiveDisclosureBundle,
 } from "@audren-xyz/sdk";
 import { AudrenWasmProver } from "@audren-xyz/sdk/prover";
 
@@ -32,7 +34,7 @@ const forest = new RedundantForestClient();
 const gpos = forest.append(sb.cm);
 const imt = new ImtClient();
 
-// Mode 1: Portable Payment Receipt
+// Mode 1: Portable Payment Receipt + Multi-TX Selective Disclosure Bundle (0 viewing keys!)
 const receipt = createPaymentReceipt({
   epoch: 0,
   globalPos: gpos,
@@ -43,6 +45,30 @@ const receipt = createPaymentReceipt({
 });
 assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: digestToBytes(sb.cm) }).ok, true);
 assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: new Uint8Array(32) }).ok, false);
+
+const sb2 = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, 50_000_000_000n, usdcAsset);
+const gpos2 = forest.append(sb2.cm);
+const receipt2 = createPaymentReceipt({
+  epoch: 0,
+  globalPos: gpos2,
+  ownerPk: alice.ownerPk,
+  rho: sb2.rho,
+  amount: 50_000_000_000n,
+  mint: USDC_MINT,
+});
+const auditLedger = { epoch: 0, leaves: [sb.cm, sb2.cm], memos: [], mails: [] };
+const bundle = createSelectiveDisclosureBundle({ label: "Vendor Invoices Q4", receipts: [receipt, receipt2] });
+const bundleCheck = verifySelectiveDisclosureBundle(bundle, { ledger: auditLedger });
+assert.equal(bundleCheck.ok, true);
+assert.equal(bundleCheck.verifiedCount, 2);
+assert.equal(bundleCheck.totalsByMint[USDC_MINT], 200_000_000_000n);
+assert.equal(
+  verifySelectiveDisclosureBundle(
+    createSelectiveDisclosureBundle({ label: "Dup", receipts: [receipt, receipt] }),
+    { ledger: auditLedger },
+  ).ok,
+  false,
+);
 
 // Mode 3: Zero-TX Threshold Proof of Holdings (>= 100,000 USDC, exact balance stays hidden!)
 const nf1 = digestToBytes(hashNullifier(alice.nk, sb.rho, gpos));

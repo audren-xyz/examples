@@ -9,8 +9,26 @@ import {
   deriveAssetId,
   ixDepositMasp,
   ixRegisterAssetVault,
+  parseMintAccountData,
   sealSelfBackupRandom,
 } from "@audren-xyz/sdk";
+
+// Verify Token-2022 Group/Member extensions (20..23) are allowlisted and Pausable (26) is blocked
+const mkT22Data = (exts) => {
+  const buf = new Uint8Array(166 + exts.reduce((s, [, n]) => s + 4 + n, 0));
+  buf[44] = 6; buf[45] = 1; buf[165] = 1;
+  const dv = new DataView(buf.buffer);
+  let off = 166;
+  for (const [t, n] of exts) { dv.setUint16(off, t, true); dv.setUint16(off + 2, n, true); off += 4 + n; }
+  return buf;
+};
+assert.equal(
+  parseMintAccountData("2eRxSTNFwcUsXWeiMGPRtu6tEmin2RAH4BWL9XaBFv1B", TOKEN_2022_PROGRAM_ID, mkT22Data([[20, 64], [21, 80], [22, 64], [23, 72]])).unsupportedReason,
+  undefined,
+);
+assert.ok(
+  parseMintAccountData("2eRxSTNFwcUsXWeiMGPRtu6tEmin2RAH4BWL9XaBFv1B", TOKEN_2022_PROGRAM_ID, mkT22Data([[26, 33]])).unsupportedReason,
+);
 
 // Example compatible Token-2022 mint with TransferFeeConfig (no PermanentDelegate/NonTransferable/TransferHook) — zero hardcoded mint allowlists!
 const customT22Mint = "2eRxSTNFwcUsXWeiMGPRtu6tEmin2RAH4BWL9XaBFv1B";

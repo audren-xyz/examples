@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import {
+  MEMO_FLAG,
   USDC_MINT,
   createBearerClaimLink,
+  createSenderBearerClaimLink,
   decodeBearerLink,
+  deriveAssetId,
   deriveBearerNoteKeys,
+  deriveSenderBearerSeed,
   extractBearerLinkFromUrl,
+  scanSenderBearerLinks,
+  sealBearerFundingMemo,
 } from "@audren-xyz/sdk";
 
+// 1. Standalone portable claim link
 const bearerSeed = new Uint8Array(32).fill(0x5a);
 const created = createBearerClaimLink(USDC_MINT, bearerSeed);
 assert.ok(created.link.startsWith("audb1"));
@@ -20,4 +27,27 @@ const keys = deriveBearerNoteKeys(decoded.bearerSeed);
 assert.deepEqual(keys.wallet.ownerPk, created.wallet.ownerPk);
 assert.equal(keys.wallet.fullAddress(), created.wallet.fullAddress());
 assert.ok(keys.wallet.fullAddress().startsWith("audpq1"));
-console.log(`[bearer-notes] OK — Portable zero-KEM Claim Link ${created.link.slice(0, 26)}... verified via URL fragment`);
+
+// 2. Deterministic seed-recoverable sender Claim Link + cold BIP-44 gap scan
+const masterSeed = new Uint8Array(32).fill(0x61);
+const senderLink0 = createSenderBearerClaimLink(masterSeed, 0, USDC_MINT);
+assert.deepEqual(senderLink0.bearerSeed, deriveSenderBearerSeed(masterSeed, 0));
+const usdcAsset = deriveAssetId(USDC_MINT);
+const memo0 = sealBearerFundingMemo(senderLink0.wallet, 25_000_000n, usdcAsset, new Uint8Array(12).fill(7));
+const scanned = scanSenderBearerLinks(
+  masterSeed,
+  {
+    epoch: 0,
+    leaves: [memo0.cm],
+    memos: [{ globalPos: 0, flags: MEMO_FLAG.CONTACT_CH, viewTag: memo0.viewTag, payload: memo0.backup55 }],
+    mails: [],
+  },
+  { gapLimit: 5 },
+);
+assert.equal(scanned.links.length, 1);
+assert.equal(scanned.links[0].status, "claimable");
+assert.equal(scanned.links[0].unspentNotes[0].amount, 25_000_000n);
+assert.equal(scanned.nextUnusedIndex, 1n);
+console.log(
+  `[bearer-notes] OK — Portable & seed-recoverable Claim Links (${created.link.slice(0, 22)}... / scanned index #0 = 25 USDC) verified`,
+);
