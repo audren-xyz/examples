@@ -1,6 +1,6 @@
 # Audren Four-Language Examples (`PROTOCOL_VERSION = 1`)
 
-Runnable end-to-end reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.14.1`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — including a zero-SDK, zero-Gateway raw Solana integration directly from the published Codama & Anchor IDLs.
+Runnable end-to-end reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.14.2`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — including a zero-SDK, zero-Gateway raw Solana integration directly from the published Codama & Anchor IDLs.
 
 ## 1. TypeScript (`14` Runnable Scripts)
 
