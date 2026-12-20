@@ -46,6 +46,7 @@ import {
   STEALTH_DIR_SIZE,
   USDC_MINT,
   assetVaultPda,
+  base58Encode,
   bytesToBase64,
   cardAtaPda,
   cardPda,
@@ -74,7 +75,7 @@ import {
 const utf8 = (s) => new TextEncoder().encode(s);
 const masterSeed = new Uint8Array(32).fill(0x71);
 const alice = AudrenWallet.fromSeed(masterSeed);
-const ownerPubkey = "3WzAUVNX5tm9gJWS2Y2Vg3wMnAtTm23fFX2jHaYy67bV";
+const ownerPubkey = base58Encode(new Uint8Array(32).fill(0x2a)); // deterministic synthetic owner pubkey (offline fixture)
 const coldReclaimDest = "11111111111111111111111111111111";
 const jupMint = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 
@@ -251,6 +252,7 @@ const accounts = new Map([
   [dirAddr, { data: rawDir, owner: DEFAULT_PROGRAM_ID, lamports: 10_000_000n }],
 ]);
 
+// Offline synthetic Solana RPC fixture (zero live network calls; real apps pass a live SolanaRpcClient)
 const rpc = {
   async getSlot() { return 901; },
   async getMinimumBalanceForRentExemption() { return 2_895_360n; },
@@ -269,7 +271,7 @@ const rpc = {
   },
 };
 
-// 1. Optional Gateway public ledger-pages sync (verified against live Solana RPC MaspPool + PoolConfig + active pages!)
+// 1. Optional Gateway public ledger-pages sync (mocked Gateway fixture cross-checked against our synthetic RPC fixture; real apps verify against live Solana RPC)
 const verifiedLedger = await syncLedgerFromGateway(
   {
     async ledgerPages() {

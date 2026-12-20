@@ -29,7 +29,7 @@ assert.ok(opened);
 assert.equal(opened.note.amount, invoiceAmount);
 assert.equal(decodeInvRefUtf8(opened.note.invRef), "INV-2026-42");
 
-// Customer shares a Mode 1 Payment Receipt binding exact commitment & amount to the invoice
+// Customer shares a Mode 1 Payment Receipt carrying the exact commitment, amount, and unverified invoice metadata
 const receipt = createPaymentReceipt({
   epoch: 0,
   globalPos: 7,
@@ -37,7 +37,9 @@ const receipt = createPaymentReceipt({
   rho: sealed.rho,
   amount: invoiceAmount,
   mint: USDC_MINT,
+  invRef,
 });
+assert.ok(receipt.invRefHex, "receipt carries invRefHex metadata");
 assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: digestToBytes(expectedCm) }).ok, true);
 assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: new Uint8Array(32) }).ok, false);
 console.log(

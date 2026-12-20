@@ -6,7 +6,6 @@ use audren_prover::{
 };
 
 fn main() {
-    let _alice = AudrenWallet::from_seed(sha256_slices(&[b"ex/transfer/alice"]));
     let bob = AudrenWallet::from_seed(sha256_slices(&[b"ex/transfer/bob"]));
     let wsol = derive_asset_id(&WSOL_MINT);
 

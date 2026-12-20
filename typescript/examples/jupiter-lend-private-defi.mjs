@@ -62,7 +62,7 @@ function buildSplCloseAccountIx(account, destination, owner) {
   };
 }
 
-function buildStepBSweepIxs({ mint, observedExactBalance, registerVaultIfMissing, rentDest }) {
+function buildStepBSweepIxs({ mint, emptyInputMint, observedExactBalance, registerVaultIfMissing, rentDest }) {
   const ixs = [];
   if (registerVaultIfMissing) {
     ixs.push(
@@ -78,7 +78,7 @@ function buildStepBSweepIxs({ mint, observedExactBalance, registerVaultIfMissing
   }
   const assetId = deriveAssetId(mint);
   const sb = sealSelfBackupRandom(wallet.selfBackupKey, wallet.ownerPk, observedExactBalance, assetId);
-  const ata = associatedTokenAddress(burner, mint, SPL_TOKEN_PROGRAM_ID).address;
+  const outAta = associatedTokenAddress(burner, mint, SPL_TOKEN_PROGRAM_ID).address;
   ixs.push(
     ixDepositMasp({
       programId: DEFAULT_PROGRAM_ID,
@@ -87,7 +87,7 @@ function buildStepBSweepIxs({ mint, observedExactBalance, registerVaultIfMissing
       assetKind: ASSET_KIND.SPL_TOKEN,
       mint,
       tokenProg: SPL_TOKEN_PROGRAM_ID,
-      userAta: ata,
+      userAta: outAta,
       grossAmount: observedExactBalance,
       ownerPk: wallet.ownerPk,
       rho: sb.rho,
@@ -95,8 +95,12 @@ function buildStepBSweepIxs({ mint, observedExactBalance, registerVaultIfMissing
       sb55: { viewTag: sb.viewTag, backup55: sb.backup55, memoPageId: 0 },
     }),
   );
-  // Safe to close only because 100% of `observedExactBalance` was swept into 0x03 DepositMasp!
-  ixs.push(buildSplCloseAccountIx(ata, rentDest, burner));
+  // Safe to close BOTH burner ATAs once 100% of the output balance is swept into 0x03 DepositMasp and the input ATA is empty.
+  ixs.push(buildSplCloseAccountIx(outAta, rentDest, burner));
+  if (emptyInputMint && emptyInputMint !== mint) {
+    const inAta = associatedTokenAddress(burner, emptyInputMint, SPL_TOKEN_PROGRAM_ID).address;
+    ixs.push(buildSplCloseAccountIx(inAta, rentDest, burner));
+  }
   return ixs;
 }
 
@@ -119,9 +123,10 @@ if (liveMode) {
     ephemeralSigner: burner,
     timeoutMs: 20_000,
   });
-  // Simulated exact post-Step-A share balance read via RPC before Step B sweep (+ one-time jlUSDC vault registration)
+  // Planning fixture (live mode does not submit Step A on-chain; real execution reads exact live ATA balance via RPC after Step A confirms)
   const enterStepB = buildStepBSweepIxs({
     mint: jlUsdc.shareMint,
+    emptyInputMint: USDC_MINT,
     observedExactBalance: 942_310n,
     registerVaultIfMissing: true,
     rentDest: burner,
@@ -137,13 +142,14 @@ if (liveMode) {
   });
   const exitStepB = buildStepBSweepIxs({
     mint: USDC_MINT,
+    emptyInputMint: jlUsdc.shareMint,
     observedExactBalance: 1_002_150n,
     registerVaultIfMissing: false,
     rentDest: burner,
   });
   assert.ok(depPlan.instructions.length >= 1 && redPlan.instructions.length >= 1);
   console.log(
-    `[jupiter-lend-private-defi --live] OK (planning & validation) — markets=${tokens.length} shareMint=${jlUsdc.shareMint} enterStepA=${depPlan.instructions.length}ix enterStepB=${enterStepB.length}ix(regVault+0x03+close) exitStepA=${redPlan.instructions.length}ix exitStepB=${exitStepB.length}ix(0x03+close)`,
+    `[jupiter-lend-private-defi --live] OK (planning & validation) — markets=${tokens.length} shareMint=${jlUsdc.shareMint} enterStepA=${depPlan.instructions.length}ix enterStepB=${enterStepB.length}ix(regVault+0x03+2xClose) exitStepA=${redPlan.instructions.length}ix exitStepB=${exitStepB.length}ix(0x03+2xClose)`,
   );
   process.exit(0);
 }
@@ -205,19 +211,20 @@ const enterPlan = await client.fetchPrivateEarnDeposit({
   minSharesOut: 24_500_000n,
   ephemeralSigner: burner,
 });
-const observedMintedShares = 24_876_543n; // exact post-Step-A ATA balance read from RPC
+const observedMintedShares = 24_876_543n; // synthetic offline fixture representing exact post-Step-A ATA balance read from RPC
 const enterStepB = buildStepBSweepIxs({
   mint: JupiterLendPrivateClient.JL_USDC_SHARE_MINT,
+  emptyInputMint: USDC_MINT,
   observedExactBalance: observedMintedShares,
   registerVaultIfMissing: true,
   rentDest: burner,
 });
 assert.equal(enterPlan.executionLane, "ephemeral-signer");
 assert.equal(enterPlan.expectedMinOutMetadata, 24_500_000n);
-assert.equal(enterStepB.length, 3); // ixRegisterAssetVault + ixDepositMasp + CloseAccount
+assert.equal(enterStepB.length, 4); // ixRegisterAssetVault + ixDepositMasp + CloseAccount(jlUSDC) + CloseAccount(USDC)
 assert.equal(enterStepB[1].data[0], 0x03);
 
-// Exit: Step A (Jupiter Lend Earn redeem) + Step B (0x03 sweep of exact returned USDC + CloseAccount)
+// Exit: Step A (Jupiter Lend Earn redeem) + Step B (0x03 sweep of exact returned USDC + CloseAccount x2)
 const exitPlan = await client.fetchPrivateEarnRedeem({
   assetMint: USDC_MINT,
   shareMint: JupiterLendPrivateClient.JL_USDC_SHARE_MINT,
@@ -228,12 +235,13 @@ const exitPlan = await client.fetchPrivateEarnRedeem({
 const observedReturnedUsdc = 25_142_880n;
 const exitStepB = buildStepBSweepIxs({
   mint: USDC_MINT,
+  emptyInputMint: JupiterLendPrivateClient.JL_USDC_SHARE_MINT,
   observedExactBalance: observedReturnedUsdc,
   registerVaultIfMissing: false,
   rentDest: burner,
 });
 assert.equal(exitPlan.executionLane, "ephemeral-signer");
-assert.equal(exitStepB.length, 2); // ixDepositMasp + CloseAccount
+assert.equal(exitStepB.length, 3); // ixDepositMasp + CloseAccount(USDC) + CloseAccount(jlUSDC)
 assert.equal(exitStepB[0].data[0], 0x03);
 
 console.log(

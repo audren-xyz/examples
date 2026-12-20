@@ -8,8 +8,8 @@ use solana_address::Address;
 /// - **Direct Escrow CPI (`0x05 ExecViaEscrowMasp` / `0x0D OpenDefiEscrow` -> `0x0E SettleDefiEscrow`)**:
 ///   for any Solana program whose authority signer is readonly (`is_writable = false`) — e.g.
 ///   DEX aggregators (Jupiter, bloXroute, Titan, DFlow, OKX, Bedrock), Kamino `KLend`, or custom routers.
-/// - **Atomic Ephemeral Signer (`0x04 SpendMasp` -> `[target IX(s) + 0x03 DepositMasp]`)**:
-///   for Anchor protocols whose signer is `#[account(mut)]` (e.g. Jupiter Lend Earn, Kamino `KVault`).
+/// - **Seed-Derived 2-Step Disposable Signer (`0x04 SpendMasp` -> Step A target IX -> Step B exact-balance `0x03 DepositMasp` + `CloseAccount`)**:
+///   for Anchor protocols whose signer is `#[account(mut)]` and mints variable shares (e.g. Jupiter Lend Earn, Kamino `KVault`).
 fn main() {
     let alice = AudrenWallet::from_seed(sha256_slices(&[b"ex/defi/alice"]));
     let pid = Address::new_from_array(DEFAULT_PROGRAM_ID);

@@ -167,7 +167,10 @@ ticketBuf.writeBigUInt64LE(900n, 32);       // expiry_slot
 assert.equal(ticketBuf.subarray(0, 8).toString("ascii"), "AUDRTKT1");
 assert.equal(ticketBuf.readBigUInt64LE(32), 900n);
 
-// 5c. Zero-SDK single-TX auditor verification against a raw 8,256 B `LeafPage` (`AUDRLFP1`, header 64 B, 256 leaves/page)
+// 5c. Zero-SDK `LeafPage` (`AUDRLFP1`, header 64 B, 256 leaves/page) layout & slot extraction check.
+// Note: full cryptographic audit verification additionally recomputes `cm = Poseidon2_KoalaBear_t32(owner_pk, rho, amount, asset_id)`
+// from the disclosed note opening before comparing the 32-byte commitment at `LEAF_PAGE_HDR + slotIdx * 32`
+// (see `holdings-proof.mjs` / `crates/audren-prover` for the complete Poseidon2 recomputation).
 const LEAF_PAGE_HDR = 64;
 const LEAF_PAGE_CAP = 256;
 const LEAF_PAGE_SIZE = LEAF_PAGE_HDR + LEAF_PAGE_CAP * 32; // 8,256 B
@@ -184,6 +187,18 @@ assert.equal(rawLeafPage.subarray(0, 8).toString("ascii"), "AUDRLFP1");
 assert.ok(slotIdx < rawLeafPage.readUInt16LE(16));
 assert.ok(rawLeafPage.subarray(LEAF_PAGE_HDR + slotIdx * 32, LEAF_PAGE_HDR + (slotIdx + 1) * 32).equals(sampleCm));
 
+// 5d. Verify fixed complete IDL account lists for core spend/DeFi/card instructions
+for (const [name, minCount] of [
+  ["spendMasp", 7],
+  ["execViaEscrowMasp", 23],
+  ["openDefiEscrow", 17],
+  ["cardSwap", 10],
+  ["finishResumableSpend", 9],
+]) {
+  const ix = anchorIdl.instructions.find((i) => i.name === name);
+  assert.ok(ix && ix.accounts.length >= minCount, `Anchor IDL ${name} expected >= ${minCount} accounts`);
+}
+
 console.log(
-  `[raw-zero-sdk] OK — Verified Anchor + Codama IDLs (22 instructions, ${PROGRAM_ID}), raw wire encoding, LeafPage auditor check, & zero-SDK Card/ClaimLink/DefiTicket recovery with ZERO SDK & ZERO Gateway`,
+  `[raw-zero-sdk] OK — Verified Anchor + Codama IDLs (22 instructions, ${PROGRAM_ID}), raw wire encoding, LeafPage slot parsing, & zero-SDK Card/ClaimLink/DefiTicket recovery with ZERO SDK & ZERO Gateway`,
 );
