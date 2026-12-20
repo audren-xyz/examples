@@ -234,15 +234,24 @@ assert.ok(cardSplPq.wireBytes.length <= SOLANA_TX_SIZE_SIMD_0742);
 assert.ok(cardSplPq.wireBytes.length <= SOLANA_TX_SIZE_12KB);
 assert.equal(verifyV2Transaction(cardSplPq.wireBytes).ok, true);
 
-// 3. PinCheckpoint wire audit
+// 3. PinCheckpoint wire audit (both Tx v1 Ed25519 and Tx v2 FIPS 204 ML-DSA-44)
 const pinV1 = buildAndSignV1Transaction({
   feePayer: edSigner,
   recentBlockhash,
-  instructions: [ixPinCheckpoint({ payer: edSigner.publicKey, epoch: 0 })],
+  instructions: [ixPinCheckpoint({ epoch: 0 })],
   config: { computeUnitLimit: 30_000 },
 });
+const pinPq = buildAndSignV2Transaction({
+  feePayer: pqSigner,
+  recentBlockhash,
+  instructions: [ixPinCheckpoint({ epoch: 0 })],
+  config: { computeUnitLimit: 30_000 },
+  maxWireSize: SOLANA_TX_SIZE_SIMD_0742,
+});
 assert.ok(pinV1.wireBytes.length <= SOLANA_TX_V1_MAX_SIZE);
+assert.ok(pinPq.wireBytes.length <= SOLANA_TX_SIZE_SIMD_0742);
+assert.equal(verifyV2Transaction(pinPq.wireBytes).ok, true);
 
 console.log(
-  `[pq-txv2-readiness] OK — Exact compiled wire bytes: Deposit(SOL=${depSolEd.wireBytes.length}/${depSolPq.wireBytes.length} B, SPL=${depSplEd.wireBytes.length}/${depSplPq.wireBytes.length} B), CardPay(SOL=${cardSolEd.wireBytes.length}/${cardSolPq.wireBytes.length} B, SPL=${cardSplEd.wireBytes.length}/${cardSplPq.wireBytes.length} B), PinCheckpoint=${pinV1.wireBytes.length} B (all <8kB & <12kB, 1 TX)`,
+  `[pq-txv2-readiness] OK — Exact compiled wire bytes: Deposit(SOL=${depSolEd.wireBytes.length}/${depSolPq.wireBytes.length} B, SPL=${depSplEd.wireBytes.length}/${depSplPq.wireBytes.length} B), CardPay(SOL=${cardSolEd.wireBytes.length}/${cardSolPq.wireBytes.length} B, SPL=${cardSplEd.wireBytes.length}/${cardSplPq.wireBytes.length} B), PinCheckpoint=${pinV1.wireBytes.length}/${pinPq.wireBytes.length} B (all <8kB & <12kB, 1 TX)`,
 );
