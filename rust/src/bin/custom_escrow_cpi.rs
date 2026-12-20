@@ -4,16 +4,23 @@ use audren_core::{DEFAULT_PROGRAM_ID, WSOL_MINT};
 use audren_prover::{derive_asset_id, digest_to_bytes, hash_nullifier, sha256_slices, Kb};
 use solana_address::Address;
 
+/// Protocol-neutral Solana DeFi composition in Rust (zero aggregator or protocol lock-in):
+/// - **Direct Escrow CPI (`0x05 ExecViaEscrowMasp` / `0x0D OpenDefiEscrow` -> `0x0E SettleDefiEscrow`)**:
+///   for any Solana program whose authority signer is readonly (`is_writable = false`) — e.g.
+///   DEX aggregators (Jupiter, bloXroute, Titan, DFlow, OKX, Bedrock), Kamino `KLend`, or custom routers.
+/// - **Atomic Ephemeral Signer (`0x04 SpendMasp` -> `[target IX(s) + 0x03 DepositMasp]`)**:
+///   for Anchor protocols whose signer is `#[account(mut)]` (e.g. Jupiter Lend Earn, Kamino `KVault`).
 fn main() {
     let alice = AudrenWallet::from_seed(sha256_slices(&[b"ex/defi/alice"]));
     let pid = Address::new_from_array(DEFAULT_PROGRAM_ID);
-    // Outbound DeFi escrows (0x05 ExecViaEscrowMasp / 0x0D OpenDefiEscrow) operate on SPL or
-    // compatible Token-2022 mints (not Native SOL — wrap to WSOL first for SOL trades).
+    // Outbound DeFi escrows operate on SPL or compatible Token-2022 mints (wrap Native SOL to WSOL first).
     let src_spl = derive_asset_id(&WSOL_MINT);
     let dst_spl = derive_asset_id(&sha256_slices(&[b"ex/defi/custom_output_spl_mint"]));
 
     // Ephemeral unlinkable DeFi key + 146 B cold-recovery bundle + per-swap escrow & Heavy-DeFi Ticket PDAs
-    let eph = alice.derive_defi_ephemeral([0x19; 12]).expect("derive ephemeral DeFi bundle");
+    let eph = alice
+        .derive_defi_ephemeral([0x19; 12])
+        .expect("derive ephemeral DeFi bundle");
     let nf1 = hash_nullifier(&alice.nk(), &[Kb(42); 8], 0);
     let nf1_bytes: [u8; 32] = digest_to_bytes(&nf1);
 

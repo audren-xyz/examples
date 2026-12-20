@@ -1,21 +1,21 @@
 # Audren Four-Language Examples (`PROTOCOL_VERSION = 1`)
 
-Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.18.0`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — starting with a **zero-SDK, zero-Gateway** raw Solana integration built directly from the published Codama & Anchor IDLs.
+Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.19.0`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — starting with a **zero-SDK, zero-Gateway** raw Solana integration built directly from the published Codama & Anchor IDLs.
 
 > **Prerequisites:** Clone [`audren-xyz/audren`](https://github.com/audren-xyz/audren) as a sibling directory (`../audren`) and build the local SDK and FFI crates (matching `.github/workflows/ci.yml`):
 > ```bash
 > (cd ../audren/packages/sdk && CI=1 npx --yes pnpm@10 install --frozen-lockfile && pnpm build)
 > (cd ../audren && cargo build -p audren-ffi --release) # required for Swift & Kotlin examples
 > ```
-> TypeScript applications outside this repo can also install `@audren-xyz/sdk@1.18.0` directly from npm.
+> TypeScript applications outside this repo can also install `@audren-xyz/sdk@1.19.0` directly from npm.
 
 ## Execution Scope at a Glance
 
-All **22** examples in this repository run **offline with reproducible assertions** (zero RPC keys, zero Gateway dependency, zero real funds required) so CI and local developers can verify real proof generation, wire encoding, PDA derivation, and recovery formats without live cluster state. For **full on-chain execution**, see:
+All **23** examples in this repository run **offline with reproducible assertions** (zero RPC keys, zero Gateway dependency, zero real funds required) so CI and local developers can verify real proof generation, wire encoding, PDA derivation, and recovery formats without live cluster state. `private-swap.mjs` and `jupiter-lend-private-defi.mjs` also support `--live` for live Mainnet quotes and instruction fetches (zero real funds spent). For **full on-chain execution**, see:
 - **Simulated On-Chain (LiteSVM, full sBPFv3 program + mock router/hook/CPI):** `../audren/crates/audren-client/tests/litesvm_e2e.rs` and `../audren/crates/audren-ffi/tests/cross_sdk_litesvm.rs`
 - **Live Devnet & Mainnet E2E (real Solana RPC + Gateway):** `../audren/scripts/live-cluster-e2e.mjs` and [`audren-xyz/gateway`](https://github.com/audren-xyz/gateway)
 
-## 1. TypeScript (`15` Runnable Scripts)
+## 1. TypeScript (`16` Runnable Scripts)
 
 ```bash
 cd typescript && CI=1 npx --yes pnpm@10 install && CI=1 npx --yes pnpm@10 test
@@ -28,9 +28,10 @@ cd typescript && CI=1 npx --yes pnpm@10 install && CI=1 npx --yes pnpm@10 test
 | `portfolio-recovery.mjs` | Offline Seed Recovery | **One-call `recoverWalletPortfolio`** recovering Vault balances, all active Spending Cards (`< 0.2 ms` 4-hash match + `< 0.5 ms` cold reclaim), Claim Links, expired DeFi escrows, short `aud1…` address, & optional verified Gateway ledger pages |
 | `spending-card.mjs` | Offline Local Crypto | Single-transaction Everyday Spending Card (`WOTS+`) signing, verification, and `576 B` cold-seed reclaim |
 | `bearer-notes.mjs` | Offline Local Crypto | Shareable Bearer Claim Links (`audb1…`) creation, parsing, and fragment encoding |
-| `custom-escrow-cpi.mjs` | Offline Wire / Context | Protocol-neutral outbound escrow (`computeTicketOpenCtx` & `hashRouterSpec`) targeting an arbitrary custom Solana program |
-| `private-swap.mjs` | Offline Planning / PDAs | 6-aggregator `AudrenSwapRouter` quote URLs + one-time escrow & Heavy-DeFi Ticket PDAs |
-| `kamino-private-defi.mjs` | Offline Planning / PDAs | Optional Kamino Vault deposit planning helper (`planPrivateVaultDeposit`) via `KaminoPrivateClient` |
+| `custom-escrow-cpi.mjs` | Offline Wire / Context | Protocol-neutral arbitrary Solana program composition: **Direct Escrow CPI** (readonly authority + `checkDefiSettlementTxFit`) + **Seed-Derived 2-Step Disposable Signer** (`#[account(mut)] pub signer`) |
+| `private-swap.mjs` | Offline + `--live` | Multi-aggregator `AudrenSwapRouter` covering **Jupiter**, **bloXroute (Blox)**, **Titan**, **DFlow**, **OKX** (WebCrypto HMAC-SHA256), **Bedrock**, `'auto'` ranked fallback, `checkDefiSettlementTxFit`, & custom adapters |
+| `kamino-private-defi.mjs` | Offline Wire / Context | Optional Kamino Finance example: **KLend** 12-account Direct Escrow CPI (`depositReserveLiquidity`, `redeemReserveCollateral`, `buildRefreshReserveInstruction`) & **KVault** planning metadata (`instructionsBuilt: false`) |
+| `jupiter-lend-private-defi.mjs` | Offline + `--live` | Optional **Jupiter Lend Earn** (`USDC <-> jlUSDC`) instruction planning, strict firewall validation, & seed-derived 2-step sweep (`ixRegisterAssetVault` + exact-balance `0x03 DepositMasp` + `CloseAccount`) |
 | `holdings-proof.mjs` | Offline Real WASM Proof | Scoped Single-TX View Key (`audtx1…`) + Multi-TX Audit Bundle (`verifyAudrenDisclosure`, direct LeafPage RPC check) + Mode 3 Zero-TX Threshold Proof of Holdings (including post-spend rejection) |
 | `proof-permissions.mjs` | Offline Real WASM Proof | 10-mode Zero-TX Proof Permissions (`audren-permission/v2`: recipient/purpose/expiry/single-use/revocation) |
 | `merchant-invoicing.mjs` | Offline Local Crypto | Private merchant payment + encrypted 88-bit `invRef` via watch-only `audivk1…` + verifiable Mode 1 receipt |
