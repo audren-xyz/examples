@@ -167,6 +167,23 @@ ticketBuf.writeBigUInt64LE(900n, 32);       // expiry_slot
 assert.equal(ticketBuf.subarray(0, 8).toString("ascii"), "AUDRTKT1");
 assert.equal(ticketBuf.readBigUInt64LE(32), 900n);
 
+// 5c. Zero-SDK single-TX auditor verification against a raw 8,256 B `LeafPage` (`AUDRLFP1`, header 64 B, 256 leaves/page)
+const LEAF_PAGE_HDR = 64;
+const LEAF_PAGE_CAP = 256;
+const LEAF_PAGE_SIZE = LEAF_PAGE_HDR + LEAF_PAGE_CAP * 32; // 8,256 B
+const rawLeafPage = Buffer.alloc(LEAF_PAGE_SIZE);
+rawLeafPage.write("AUDRLFP1", 0, "ascii");
+rawLeafPage.writeUInt32LE(0, 8);  // epoch = 0
+rawLeafPage.writeUInt32LE(0, 12); // page_id = 0
+rawLeafPage.writeUInt16LE(1, 16); // count = 1
+const sampleCm = sha256(Buffer.from("sample-leaf-cm"));
+sampleCm.copy(rawLeafPage, LEAF_PAGE_HDR);
+const globalPos = 0;
+const slotIdx = globalPos % LEAF_PAGE_CAP;
+assert.equal(rawLeafPage.subarray(0, 8).toString("ascii"), "AUDRLFP1");
+assert.ok(slotIdx < rawLeafPage.readUInt16LE(16));
+assert.ok(rawLeafPage.subarray(LEAF_PAGE_HDR + slotIdx * 32, LEAF_PAGE_HDR + (slotIdx + 1) * 32).equals(sampleCm));
+
 console.log(
-  `[raw-zero-sdk] OK — Verified Anchor + Codama IDLs (22 instructions, ${PROGRAM_ID}), raw wire encoding, & zero-SDK Card/ClaimLink/DefiTicket recovery with ZERO SDK & ZERO Gateway`,
+  `[raw-zero-sdk] OK — Verified Anchor + Codama IDLs (22 instructions, ${PROGRAM_ID}), raw wire encoding, LeafPage auditor check, & zero-SDK Card/ClaimLink/DefiTicket recovery with ZERO SDK & ZERO Gateway`,
 );

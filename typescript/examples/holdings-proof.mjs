@@ -5,17 +5,25 @@ import {
   AudrenWallet,
   DEFAULT_PROGRAM_ID,
   ImtClient,
+  LEAF_PAGE_HDR,
+  LEAF_PAGE_SIZE,
+  MAGIC,
   RedundantForestClient,
   USDC_MINT,
   computeForestSnapshotHash,
   createPaymentReceipt,
   createSelectiveDisclosureBundle,
+  decodeTxViewKey,
   deriveAssetId,
   digestToBytes,
+  encodeTxViewKey,
   generateMode3ThresholdProof,
   hashNullifier,
+  leafPagePda,
   sealSelfBackupRandom,
   sha256Slices,
+  utf8,
+  verifyAudrenDisclosure,
   verifyMode3ThresholdProof,
   verifyPaymentReceipt,
   verifySelectiveDisclosureBundle,
@@ -42,9 +50,15 @@ const receipt = createPaymentReceipt({
   rho: sb.rho,
   amount: noteAmt,
   mint: USDC_MINT,
+  invRef: "INV-Q4-01",
 });
 assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: digestToBytes(sb.cm) }).ok, true);
 assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: new Uint8Array(32) }).ok, false);
+
+// Scoped Single-TX View Key (`audtx1…`) + One-Front-Door `verifyAudrenDisclosure` (direct LeafPage RPC reads, ZERO Gateway!)
+const txViewKey = encodeTxViewKey(receipt);
+assert.ok(txViewKey.startsWith("audtx1"));
+assert.equal(decodeTxViewKey(txViewKey)?.commitmentHex, receipt.commitmentHex);
 
 const sb2 = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, 50_000_000_000n, usdcAsset);
 const gpos2 = forest.append(sb2.cm);
@@ -55,6 +69,7 @@ const receipt2 = createPaymentReceipt({
   rho: sb2.rho,
   amount: 50_000_000_000n,
   mint: USDC_MINT,
+  invRef: "INV-Q4-02",
 });
 const auditLedger = { epoch: 0, leaves: [sb.cm, sb2.cm], memos: [], mails: [] };
 const bundle = createSelectiveDisclosureBundle({ label: "Vendor Invoices Q4", receipts: [receipt, receipt2] });
@@ -69,6 +84,36 @@ assert.equal(
   ).ok,
   false,
 );
+
+// Verify BOTH `audtx1…` (incl. #verify= URL) and Multi-TX Audit Bundle via `verifyAudrenDisclosure` against LeafPage PDA
+const leafPage0 = new Uint8Array(LEAF_PAGE_SIZE);
+leafPage0.set(utf8(MAGIC.LEAF), 0);
+new DataView(leafPage0.buffer).setUint16(16, 2, true);
+leafPage0.set(digestToBytes(sb.cm), LEAF_PAGE_HDR);
+leafPage0.set(digestToBytes(sb2.cm), LEAF_PAGE_HDR + 32);
+const leafPage0Addr = leafPagePda(DEFAULT_PROGRAM_ID, 0, 0).address;
+const mockRpc = {
+  async getAccountInfo(addr) {
+    if (addr === leafPage0Addr) return { data: leafPage0, owner: DEFAULT_PROGRAM_ID, lamports: 1n };
+    return null;
+  },
+  async getMultipleAccountsRich(addrs) {
+    return addrs.map((a) => (a === leafPage0Addr ? { data: leafPage0, owner: DEFAULT_PROGRAM_ID, lamports: 1n } : null));
+  },
+};
+const verifiedSingle = await verifyAudrenDisclosure(
+  `https://audren.xyz/demo/?mode=permissions#verify=${txViewKey}`,
+  mockRpc,
+  { expectedRecipientAddress: alice.fullAddress() },
+);
+assert.equal(verifiedSingle.kind, "single_tx");
+assert.equal(verifiedSingle.ok, true);
+assert.equal(verifiedSingle.recipientMatches, true);
+assert.equal(verifiedSingle.invRefUtf8, "INV-Q4-01");
+const verifiedBundle = await verifyAudrenDisclosure(JSON.stringify(bundle), mockRpc);
+assert.equal(verifiedBundle.kind, "bundle");
+assert.equal(verifiedBundle.ok, true);
+assert.equal(verifiedBundle.verifiedCount, 2);
 
 // Mode 3: Zero-TX Threshold Proof of Holdings (>= 100,000 USDC, exact balance stays hidden!)
 const nf1 = digestToBytes(hashNullifier(alice.nk, sb.rho, gpos));
@@ -126,4 +171,4 @@ assert.equal(
   }).ok,
   false,
 );
-console.log(`[holdings-proof] OK — Mode 1 receipt + Mode 3 unspent proof (${proof.proofBytes.length} B, 0 TXs; post-spend rejected)`);
+console.log(`[holdings-proof] OK — Scoped audtx1… key + Audit Bundle + Mode 3 unspent proof (${proof.proofBytes.length} B, 0 TXs; post-spend rejected)`);

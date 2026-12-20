@@ -54,4 +54,35 @@ let ticketCands = try audrenDeriveDefiTicketCandidates(
     spentNullifiers: [Data(repeating: 0xAA, count: 32)]
 )
 assert(ticketCands.count == 1)
-print("[swift quickstart] OK — fullAddr=\(wallet.fullAddress.prefix(24))... fvk=\(wallet.fvkBech32.prefix(14))... maspPool=\(poolPda.address) card=\(card.cardPda) reclaimSig=\(reclaimSig.count) B claimLinkLen=\(link0.link.count) ticket=\(ticketCands[0].ticketPda)")
+
+// Scoped Single-TX View Key (`audtx1...`) verified directly against an 8,256 B LeafPage (zero other TXs revealed!)
+let nativeAsset = try audrenDeriveAssetId(mintBytes: nativeMint)
+let sb = try audrenSelfBackupSeal(
+    fvkBech32: wallet.fvkBech32,
+    amount: 1_500_000_000,
+    assetId: nativeAsset,
+    invRef11: Data("INV-2026-01".utf8),
+    nonce12: Data(repeating: 0x55, count: 12)
+)
+let txViewKey = try audrenEncodeTxViewKey(
+    cluster: "mainnet-beta",
+    programId: programId,
+    epoch: 0,
+    globalPos: 0,
+    amount: 1_500_000_000,
+    mintBytes: nativeMint,
+    ownerPk: wallet.ownerPk,
+    rho: sb.rho,
+    invRef: Data("INV-2026-01".utf8),
+    txSignature: nil
+)
+assert(txViewKey.hasPrefix("audtx1"))
+let decTx = try audrenDecodeTxViewKey(encoded: txViewKey)
+var leafPage = Data(repeating: 0, count: 8_256)
+leafPage.replaceSubrange(0..<8, with: Data("AUDRLFP1".utf8))
+leafPage[16] = 1
+leafPage.replaceSubrange(64..<96, with: decTx.commitment)
+let txLeafOk = try audrenVerifyTxViewKeyLeafPage(encoded: txViewKey, leafPageData: leafPage, expectedProgramId: nil)
+assert(txLeafOk)
+
+print("[swift quickstart] OK — fullAddr=\(wallet.fullAddress.prefix(24))... fvk=\(wallet.fvkBech32.prefix(14))... txViewKey=\(txViewKey.prefix(16))... maspPool=\(poolPda.address) card=\(card.cardPda) reclaimSig=\(reclaimSig.count) B claimLinkLen=\(link0.link.count) ticket=\(ticketCands[0].ticketPda)")

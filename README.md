@@ -1,13 +1,13 @@
 # Audren Four-Language Examples (`PROTOCOL_VERSION = 1`)
 
-Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.17.0`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — starting with a **zero-SDK, zero-Gateway** raw Solana integration built directly from the published Codama & Anchor IDLs.
+Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.18.0`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — starting with a **zero-SDK, zero-Gateway** raw Solana integration built directly from the published Codama & Anchor IDLs.
 
 > **Prerequisites:** Clone [`audren-xyz/audren`](https://github.com/audren-xyz/audren) as a sibling directory (`../audren`) and build the local SDK and FFI crates (matching `.github/workflows/ci.yml`):
 > ```bash
 > (cd ../audren/packages/sdk && CI=1 npx --yes pnpm@10 install --frozen-lockfile && pnpm build)
 > (cd ../audren && cargo build -p audren-ffi --release) # required for Swift & Kotlin examples
 > ```
-> TypeScript applications outside this repo can also install `@audren-xyz/sdk@1.17.0` directly from npm.
+> TypeScript applications outside this repo can also install `@audren-xyz/sdk@1.18.0` directly from npm.
 
 ## Execution Scope at a Glance
 
@@ -23,7 +23,7 @@ cd typescript && CI=1 npx --yes pnpm@10 install && CI=1 npx --yes pnpm@10 test
 
 | Script | Mode | Demonstrates |
 |---|---|---|
-| `raw-zero-sdk.mjs` | Offline Wire / IDL | **Zero-SDK, zero-Gateway** raw Solana encoding, state parsing, & raw SHA-256 Card/ClaimLink/DefiTicket recovery directly from `audren.anchor.json` & `audren.codama.json` (`22` instructions) |
+| `raw-zero-sdk.mjs` | Offline Wire / IDL | **Zero-SDK, zero-Gateway** raw Solana encoding, state parsing, `LeafPage` auditor check, & raw SHA-256 Card/ClaimLink/DefiTicket recovery directly from `audren.anchor.json` & `audren.codama.json` (`22` instructions) |
 | `quickstart.mjs` | Offline Real WASM Proof | Local browser/Node WASM `SmallWood+GKR` spend proof generation and verification |
 | `portfolio-recovery.mjs` | Offline Seed Recovery | **One-call `recoverWalletPortfolio`** recovering Vault balances, all active Spending Cards (`< 0.2 ms` 4-hash match + `< 0.5 ms` cold reclaim), Claim Links, expired DeFi escrows, short `aud1…` address, & optional verified Gateway ledger pages |
 | `spending-card.mjs` | Offline Local Crypto | Single-transaction Everyday Spending Card (`WOTS+`) signing, verification, and `576 B` cold-seed reclaim |
@@ -31,7 +31,7 @@ cd typescript && CI=1 npx --yes pnpm@10 install && CI=1 npx --yes pnpm@10 test
 | `custom-escrow-cpi.mjs` | Offline Wire / Context | Protocol-neutral outbound escrow (`computeTicketOpenCtx` & `hashRouterSpec`) targeting an arbitrary custom Solana program |
 | `private-swap.mjs` | Offline Planning / PDAs | 6-aggregator `AudrenSwapRouter` quote URLs + one-time escrow & Heavy-DeFi Ticket PDAs |
 | `kamino-private-defi.mjs` | Offline Planning / PDAs | Optional Kamino Vault deposit planning helper (`planPrivateVaultDeposit`) via `KaminoPrivateClient` |
-| `holdings-proof.mjs` | Offline Real WASM Proof | Mode 1 Payment Receipt + Mode 3 Zero-TX Threshold Proof of Holdings (including post-spend rejection) |
+| `holdings-proof.mjs` | Offline Real WASM Proof | Scoped Single-TX View Key (`audtx1…`) + Multi-TX Audit Bundle (`verifyAudrenDisclosure`, direct LeafPage RPC check) + Mode 3 Zero-TX Threshold Proof of Holdings (including post-spend rejection) |
 | `proof-permissions.mjs` | Offline Real WASM Proof | 10-mode Zero-TX Proof Permissions (`audren-permission/v2`: recipient/purpose/expiry/single-use/revocation) |
 | `merchant-invoicing.mjs` | Offline Local Crypto | Private merchant payment + encrypted 88-bit `invRef` via watch-only `audivk1…` + verifiable Mode 1 receipt |
 | `gma-scanner.mjs` | Offline Fixture Recovery | Cold-seed & watch-only `audfvk1…` recovery over in-memory ledger page fixtures (mirroring `getMultipleAccounts` format) |

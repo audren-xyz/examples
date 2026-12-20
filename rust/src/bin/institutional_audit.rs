@@ -5,7 +5,7 @@ use audren_client::disclosure::{
 };
 use audren_client::trees::compute_forest_snapshot_hash;
 use audren_client::AudrenWallet;
-use audren_core::DEFAULT_PROGRAM_ID;
+use audren_core::{DEFAULT_PROGRAM_ID, LEAF_PAGE_HDR, LEAF_PAGE_SIZE, MAGIC_LEAF};
 use audren_prover::{
     derive_asset_id, digest_to_bytes, hash_nullifier, sha256_slices, HostSha256, ImtClient,
     RedundantForestClient,
@@ -27,9 +27,22 @@ fn main() {
     imt.insert(HostSha256, &sha256_slices(&[b"unrelated-spent-nf"]))
         .expect("insert unrelated nf");
 
-    // Mode 1: Portable Payment Receipt verified against on-chain leaf commitment
-    let receipt = PaymentReceipt::build(0, gpos, &alice.owner_pk(), &rho, amount, mint);
+    // Mode 1: Scoped Single-TX View Key (`audtx1...`) verified directly against an 8,256 B LeafPage (ZERO viewing keys shared!)
+    let receipt = PaymentReceipt::build_with_ref(0, gpos, &alice.owner_pk(), &rho, amount, mint, *b"INV-2026-01");
     assert!(receipt.verify(Some(&digest_to_bytes(&cm))));
+    let tx_view_key = receipt
+        .encode_tx_view_key("mainnet-beta", &DEFAULT_PROGRAM_ID, None)
+        .expect("encode audtx1");
+    assert!(tx_view_key.starts_with("audtx1"));
+    let dec = PaymentReceipt::decode_tx_view_key(&tx_view_key).expect("decode audtx1");
+    assert_eq!(dec.receipt.commitment, receipt.commitment);
+    let mut leaf_page = vec![0u8; LEAF_PAGE_SIZE];
+    leaf_page[0..8].copy_from_slice(&MAGIC_LEAF);
+    leaf_page[16..18].copy_from_slice(&1u16.to_le_bytes());
+    leaf_page[LEAF_PAGE_HDR..LEAF_PAGE_HDR + 32].copy_from_slice(&dec.receipt.commitment);
+    assert!(dec.receipt.verify_against_leaf_page(&leaf_page));
+    leaf_page[LEAF_PAGE_HDR] ^= 1;
+    assert!(!dec.receipt.verify_against_leaf_page(&leaf_page));
 
     // Mode 2: Separated Watch-Only FullViewingKey (`audfvk1...`, ZERO spend_sk!) + Merchant IVK (`audivk1...`)
     let view_key = alice.read_only_view_key();
@@ -118,7 +131,7 @@ fn main() {
     );
 
     println!(
-        "[rust institutional_audit] OK — Mode 1 receipt + Mode 2 viewKey + Mode 3 Proof Permission ({} B proof, 0 Solana txs, wrong-recipient & replay rejected)",
+        "[rust institutional_audit] OK — Scoped audtx1… key + Mode 2 viewKey + Mode 3 Proof Permission ({} B proof, 0 Solana txs, wrong-recipient & replay rejected)",
         proof.proof.len()
     );
 }
