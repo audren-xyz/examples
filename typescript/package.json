@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node examples/raw-zero-sdk.mjs && node examples/quickstart.mjs && node examples/spending-card.mjs && node examples/private-swap.mjs && node examples/kamino-private-defi.mjs && node examples/bearer-notes.mjs && node examples/holdings-proof.mjs && node examples/proof-permissions.mjs && node examples/merchant-invoicing.mjs && node examples/custom-escrow-cpi.mjs && node examples/gma-scanner.mjs && node examples/arbitrary-token2022.mjs && node examples/pq-txv2-readiness.mjs && node examples/contact-channel-recovery.mjs"
+    "test": "node examples/raw-zero-sdk.mjs && node examples/quickstart.mjs && node examples/portfolio-recovery.mjs && node examples/spending-card.mjs && node examples/private-swap.mjs && node examples/kamino-private-defi.mjs && node examples/bearer-notes.mjs && node examples/holdings-proof.mjs && node examples/proof-permissions.mjs && node examples/merchant-invoicing.mjs && node examples/custom-escrow-cpi.mjs && node examples/gma-scanner.mjs && node examples/arbitrary-token2022.mjs && node examples/pq-txv2-readiness.mjs && node examples/contact-channel-recovery.mjs"
   },
   "dependencies": {
     "@audren-xyz/sdk": "file:../../audren/packages/sdk"

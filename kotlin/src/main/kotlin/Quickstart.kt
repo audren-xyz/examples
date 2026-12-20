@@ -30,5 +30,9 @@ fun main() {
     check(wallet.fvkBech32.startsWith("audfvk1"))
     check(wallet.ivkBech32.startsWith("audivk1"))
     check(audrenCardVerifyReclaim(card.cardId, card.cardPda, card.recoveryRoot, reclaimDest, reclaimSig))
-    println("[kotlin quickstart] OK — fullAddr=${wallet.fullAddress.take(24)}... fvk=${wallet.fvkBech32.take(14)}... maspPool=${poolPda.address} card=${card.cardPda} reclaimSig=${reclaimSig.size} B")
+    val link0 = audrenCreateSenderBearerLink(seed, programId, "mainnet-beta", 0u, 0uL, nativeMint)
+    check(link0.link.startsWith("audb1"))
+    val ticketCands = audrenDeriveDefiTicketCandidates(programId, 0u, listOf(ByteArray(32) { 0xAA.toByte() }))
+    check(ticketCands.size == 1)
+    println("[kotlin quickstart] OK — fullAddr=${wallet.fullAddress.take(24)}... fvk=${wallet.fvkBech32.take(14)}... maspPool=${poolPda.address} card=${card.cardPda} reclaimSig=${reclaimSig.size} B claimLinkLen=${link0.link.length} ticket=${ticketCands[0].ticketPda}")
 }

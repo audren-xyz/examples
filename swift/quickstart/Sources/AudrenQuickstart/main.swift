@@ -37,4 +37,21 @@ let ok = try audrenCardVerifyReclaim(
 assert(wallet.fvkBech32.hasPrefix("audfvk1"))
 assert(wallet.ivkBech32.hasPrefix("audivk1"))
 assert(ok)
-print("[swift quickstart] OK — fullAddr=\(wallet.fullAddress.prefix(24))... fvk=\(wallet.fvkBech32.prefix(14))... maspPool=\(poolPda.address) card=\(card.cardPda) reclaimSig=\(reclaimSig.count) B")
+
+// Seed-scoped Claim Link + DeFi escrow ticket candidate derivation for mobile portfolio recovery
+let link0 = try audrenCreateSenderBearerLink(
+    masterSeed: seed,
+    programId: programId,
+    cluster: "mainnet-beta",
+    epoch: 0,
+    linkIndex: 0,
+    mintBytes: nativeMint
+)
+assert(link0.link.hasPrefix("audb1"))
+let ticketCands = try audrenDeriveDefiTicketCandidates(
+    programId: programId,
+    epoch: 0,
+    spentNullifiers: [Data(repeating: 0xAA, count: 32)]
+)
+assert(ticketCands.count == 1)
+print("[swift quickstart] OK — fullAddr=\(wallet.fullAddress.prefix(24))... fvk=\(wallet.fvkBech32.prefix(14))... maspPool=\(poolPda.address) card=\(card.cardPda) reclaimSig=\(reclaimSig.count) B claimLinkLen=\(link0.link.count) ticket=\(ticketCands[0].ticketPda)")

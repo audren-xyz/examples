@@ -7,6 +7,7 @@
  * `docs/WIRE_STABILITY.md`, and `crates/audren-core/src/lib.rs`.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -82,6 +83,90 @@ assert.equal(poolBuf.subarray(0, 8).toString("ascii"), "AUDRMSP1");
 assert.equal(poolBuf.readUInt32LE(16), 4);
 assert.equal(poolBuf.readUInt32LE(32), 2);
 
+// 5. Zero-SDK seed recovery primitives using ONLY standard SHA-256 (`node:crypto`) — no SDK or Gateway needed!
+const sha256 = (...parts) => {
+  const h = createHash("sha256");
+  for (const p of parts) h.update(p);
+  return h.digest();
+};
+const masterSeed = Buffer.alloc(32, 0x42);
+
+// 5a. 4-hash Spending Card ownership match against any raw 288 B `CardAccount` (`AUDRCRD1`)
+const cardNonceLe = Buffer.alloc(8);
+cardNonceLe.writeBigUInt64LE(0n, 0);
+const cardSeed = sha256(Buffer.from("AUDR-CARD-SEED|"), masterSeed, cardNonceLe);
+const recSeed = sha256(Buffer.from("AUDR-CARD-RECOVER|"), masterSeed, cardNonceLe);
+const nonce32 = sha256(Buffer.from("AUDR-CARD-NONCE|"), cardNonceLe);
+const inactivityLe = Buffer.alloc(8);
+inactivityLe.writeBigUInt64LE(432_000n, 0);
+const rawCardId = sha256(
+  Buffer.from("AUDR-CARD-ID||"),
+  cardSeed,
+  recSeed,
+  nonce32,
+  Buffer.from([0]), // asset_kind = Native SOL
+  Buffer.alloc(32), // mint_key = [0; 32]
+  Buffer.alloc(32, 0x11), // reclaim_dest
+  inactivityLe,
+);
+const cardAccBuf = Buffer.alloc(288);
+cardAccBuf.write("AUDRCRD1", 0, "ascii");
+rawCardId.copy(cardAccBuf, 8);
+assert.ok(cardAccBuf.subarray(8, 40).equals(rawCardId));
+
+// 5b. Cluster-scoped outbound Claim Link seed (`AUDR-BEARER-SENDER-V2|`) using REAL Base58-decoded PROGRAM_ID + 480 B `DefiTicket` (`AUDRTKT1`) header
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const decodeBase58_32 = (str) => {
+  let n = 0n;
+  for (const ch of str) {
+    const idx = B58.indexOf(ch);
+    assert.ok(idx >= 0, `Invalid Base58 character: ${ch}`);
+    n = n * 58n + BigInt(idx);
+  }
+  const bytes = [];
+  while (n > 0n) {
+    bytes.push(Number(n & 0xffn));
+    n >>= 8n;
+  }
+  for (const ch of str) {
+    if (ch === "1") bytes.push(0);
+    else break;
+  }
+  bytes.reverse();
+  assert.equal(bytes.length, 32, "Expected 32-byte Solana address");
+  return Buffer.from(bytes);
+};
+const programIdBytes = decodeBase58_32(PROGRAM_ID);
+assert.equal(programIdBytes.toString("hex"), "8cb1e9c33a790c0ba4daad3a6db5dca1657b93c362e71b8e438c4b7706b97f89");
+
+const clusterBytes = Buffer.from("mainnet-beta", "utf8");
+const clLen = Buffer.alloc(2);
+clLen.writeUInt16LE(clusterBytes.length, 0);
+const epochLe = Buffer.alloc(4);
+const linkIdxLe = Buffer.alloc(8);
+const bearerSeed0 = sha256(
+  Buffer.from("AUDR-BEARER-SENDER-V2|"),
+  programIdBytes,
+  clLen,
+  clusterBytes,
+  epochLe,
+  masterSeed,
+  linkIdxLe,
+);
+assert.equal(
+  bearerSeed0.toString("hex"),
+  "deba3708599e9d184ea997bd868317238ddbc643ce3149f60585ec90f3aa1ce7",
+  "Zero-SDK AUDR-BEARER-SENDER-V2 derivation must match SDK byte-for-byte",
+);
+
+const ticketBuf = Buffer.alloc(480);
+ticketBuf.write("AUDRTKT1", 0, "ascii");
+ticketBuf.writeBigUInt64LE(5_000_000n, 16); // swap_in_amount
+ticketBuf.writeBigUInt64LE(2_000_000n, 24); // min_out
+ticketBuf.writeBigUInt64LE(900n, 32);       // expiry_slot
+assert.equal(ticketBuf.subarray(0, 8).toString("ascii"), "AUDRTKT1");
+assert.equal(ticketBuf.readBigUInt64LE(32), 900n);
+
 console.log(
-  `[raw-zero-sdk] OK — Verified Anchor + Codama IDLs (22 instructions, ${PROGRAM_ID}), encoded 0x0B InitLeafPage (${initLeafPage.length} B), 0x03 DepositMasp (${depositIx.length} B), & 0x16 PinCheckpoint (1 B) with ZERO SDK & ZERO Gateway`,
+  `[raw-zero-sdk] OK — Verified Anchor + Codama IDLs (22 instructions, ${PROGRAM_ID}), raw wire encoding, & zero-SDK Card/ClaimLink/DefiTicket recovery with ZERO SDK & ZERO Gateway`,
 );

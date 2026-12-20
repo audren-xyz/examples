@@ -1,5 +1,6 @@
 use audren_client::pda::{card_ata_pda, card_pda};
-use audren_client::AudrenWallet;
+use audren_client::trees::ParsedCardAccount;
+use audren_client::{sign_card_cold_reclaim_fast, AudrenWallet};
 use audren_core::{ASSET_NATIVE_SOL, DEFAULT_PROGRAM_ID, WSOL_MINT};
 use audren_prover::{
     compute_card_config_hash, sha256_slices, verify_card_reclaim_sig, verify_card_sig,
@@ -73,16 +74,43 @@ fn main() {
     )
     .expect("verify WOTS+ card pay");
 
-    // 3. Stateless Deterministic 576 B Cold-Seed Reclaim (works even if phone is lost!)
+    // 3. Stateless Deterministic 576 B Cold-Seed Reclaim + Fast 4-Hash Card Discovery (zero WOTS+ tree build!)
     let reclaim_sig = card.sign_reclaim(HostSha256, card_addr.as_array(), &reclaim_dest);
     assert_eq!(reclaim_sig.len(), CARD_RECLAIM_SIG_LEN);
+    let parsed_card = ParsedCardAccount {
+        card_id: card.card_id,
+        wots_root: card.root,
+        asset_kind: ASSET_NATIVE_SOL,
+        decimals: 9,
+        card_bump: 0,
+        next_tap: 1,
+        mint_key: [0u8; 32],
+        tok_prog_key: [0u8; 32],
+        recovery_root: card.recovery_root,
+        reclaim_dest,
+        inactivity_slots,
+        reclaim_after_slot: 0,
+        card_ata_key: *card_ata.as_array(),
+        config_hash: cfg_hash,
+    };
+    let matched = alice
+        .match_card_account(&parsed_card, "mainnet-beta", 16, None)
+        .expect("fast 4-hash card ownership match");
+    assert_eq!(matched.display_card_nonce, 0);
+    let fast_sig = sign_card_cold_reclaim_fast(
+        &matched.recovery_seed,
+        &card.card_id,
+        card_addr.as_array(),
+        &reclaim_dest,
+    );
+    assert_eq!(fast_sig, reclaim_sig);
     verify_card_reclaim_sig(
         HostSha256,
         &card.card_id,
         card_addr.as_array(),
         &card.recovery_root,
         &reclaim_dest,
-        &reclaim_sig,
+        &fast_sig,
     )
     .expect("verify WOTS+ cold reclaim");
 
@@ -91,9 +119,9 @@ fn main() {
     assert!(claim_link.starts_with("audb1"));
 
     println!(
-        "[rust spending_card] OK — card={card_addr} ata={card_ata} tapSig={} B reclaimSig={} B bearer={}...",
+        "[rust spending_card] OK — card={card_addr} ata={card_ata} tapSig={} B reclaimSig={} B bearerLen={}",
         pay_sig.len(),
         reclaim_sig.len(),
-        &claim_link[..24]
+        claim_link.len()
     );
 }

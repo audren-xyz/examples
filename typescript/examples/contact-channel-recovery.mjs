@@ -3,19 +3,31 @@ import {
   AudrenWallet,
   CH_DIR_INIT_TO_RESP,
   ContactChannelBook,
+  MEMO_FLAG,
   USDC_MINT,
   decodeInvRefUtf8,
   deriveAssetId,
   normalizeInvRef,
   receiveStealthXwing,
-  sendStealthXwingRandom,
+  recoverOutgoingContactChannel,
+  sendStealthXwingSeedRecoverable,
 } from "@audren-xyz/sdk";
 
+const aliceSeed = new Uint8Array(32).fill(0x81);
 const bob = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x82));
 const usdcAsset = deriveAssetId(USDC_MINT);
 
-// 1. First contact: Alice sends 1,166 B Hybrid PQ X-Wing mail to Bob -> establishes Contact Channel
-const first = sendStealthXwingRandom(bob.ownerPk, bob.xwingPk, 10_000_000n, usdcAsset, normalizeInvRef("HELLO-BOB"));
+// 1. First contact: Alice sends a cluster-scoped, seed-recoverable 1,166 B Hybrid PQ X-Wing mail to Bob -> establishes Contact Channel
+const first = sendStealthXwingSeedRecoverable(
+  aliceSeed,
+  bob.ownerPk,
+  bob.xwingPk,
+  10_000_000n,
+  usdcAsset,
+  { mails: [] },
+  { cluster: "mainnet-beta", invRef: normalizeInvRef("HELLO-BOB") },
+);
+assert.equal(first.channelIndex, 0);
 const aliceChan = first.channel;
 const book = new ContactChannelBook();
 book.saveChannel(aliceChan, { label: "Bob" });
@@ -49,9 +61,28 @@ for (let i = 0; i < payments.length; i++) {
   assert.equal(dec.rotEpoch, i + 1);
 }
 
-// 4. Book persistence round-trip
+// 4. Alice loses her phone/localStorage and recovers her outgoing channel + fast-forwarded rotEpoch purely from seed!
+const syntheticLedger = {
+  leaves: [first.cm, ...payments.map((p) => p.cm)],
+  mails: [{ globalPos: 0, mail: first.mail1166 }],
+  memos: payments.map((p, idx) => ({
+    globalPos: idx + 1,
+    flags: MEMO_FLAG.CONTACT_CH,
+    viewTag: p.viewTag,
+    payload: p.memo55,
+  })),
+};
+const recoveredOut = recoverOutgoingContactChannel(aliceSeed, bob.ownerPk, bob.xwingPk, syntheticLedger, {
+  cluster: "mainnet-beta",
+});
+assert.ok(recoveredOut);
+assert.equal(recoveredOut.channelIndex, 0);
+assert.equal(recoveredOut.repeatPayments.length, 3);
+assert.equal(recoveredOut.nextRotEpoch, 4);
+
+// 5. Book persistence round-trip
 const restoredBook = ContactChannelBook.fromJSON(book.toJSON());
 assert.equal(restoredBook.list().length, 1);
 console.log(
-  `[contact-channel-recovery] OK — 1,166 B X-Wing first contact + 3 rotated 55 B forward-secure payments (with encrypted invRef) recovered purely from seed`,
+  `[contact-channel-recovery] OK — 1,166 B seed-recoverable X-Wing first contact + 3 rotated 55 B payments recovered purely from seed (sender & recipient)`,
 );
