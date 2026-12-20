@@ -76,7 +76,7 @@ const utf8 = (s) => new TextEncoder().encode(s);
 const masterSeed = new Uint8Array(32).fill(0x71);
 const alice = AudrenWallet.fromSeed(masterSeed);
 const ownerPubkey = base58Encode(new Uint8Array(32).fill(0x2a)); // deterministic synthetic owner pubkey (offline fixture)
-const coldReclaimDest = "11111111111111111111111111111111";
+const coldReclaimDest = "3uWi9x2SRpmjztkpkr2WWeBoVq3exjXG2YfDWLvm8KsQ"; // nonzero synthetic cold reclaim ATA/owner
 const jupMint = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 
 const solAsset = deriveAssetId(new Uint8Array(32));

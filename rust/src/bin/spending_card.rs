@@ -1,4 +1,4 @@
-use audren_client::pda::{card_ata_pda, card_pda};
+use audren_client::pda::card_pda;
 use audren_client::trees::ParsedCardAccount;
 use audren_client::{sign_card_cold_reclaim_fast, AudrenWallet};
 use audren_core::{ASSET_NATIVE_SOL, DEFAULT_PROGRAM_ID, WSOL_MINT};
@@ -33,7 +33,6 @@ fn main() {
         inactivity_slots,
     );
     let (card_addr, _) = card_pda(&pid, &card.card_id, &cfg_hash);
-    let (card_ata, _) = card_ata_pda(&pid, &card_addr);
 
     // 2. 1-TX Everyday Payment ($5 coffee tap) using persist-before-release signing
     let merchant = [0x22u8; 32];
@@ -90,7 +89,7 @@ fn main() {
         reclaim_dest,
         inactivity_slots,
         reclaim_after_slot: 0,
-        card_ata_key: *card_ata.as_array(),
+        card_ata_key: [0u8; 32], // Native SOL cards hold lamports directly on CardAccount (no SPL ATA)
         config_hash: cfg_hash,
     };
     let matched = alice
@@ -119,7 +118,7 @@ fn main() {
     assert!(claim_link.starts_with("audb1"));
 
     println!(
-        "[rust spending_card] OK — card={card_addr} ata={card_ata} tapSig={} B reclaimSig={} B bearerLen={}",
+        "[rust spending_card] OK — card={card_addr} tapSig={} B reclaimSig={} B bearerLen={}",
         pay_sig.len(),
         reclaim_sig.len(),
         claim_link.len()

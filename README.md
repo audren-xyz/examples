@@ -1,13 +1,13 @@
 # Audren Four-Language Examples (`PROTOCOL_VERSION = 1`)
 
-Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.20.0`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — starting with a **zero-SDK, zero-Gateway** raw Solana integration built directly from the published Codama & Anchor IDLs.
+Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.20.1`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — starting with a **zero-SDK, zero-Gateway** raw Solana integration built directly from the published Codama & Anchor IDLs.
 
 > **Prerequisites:** Clone [`audren-xyz/audren`](https://github.com/audren-xyz/audren) as a sibling directory (`../audren`) and build the local SDK and FFI crates (matching `.github/workflows/ci.yml`):
 > ```bash
 > (cd ../audren/packages/sdk && CI=1 npx --yes pnpm@10 install --frozen-lockfile && pnpm build)
 > (cd ../audren && cargo build -p audren-ffi --release) # required for Swift & Kotlin examples
 > ```
-> TypeScript applications outside this repo can also install `@audren-xyz/sdk@1.20.0` directly from npm.
+> TypeScript applications outside this repo can also install `@audren-xyz/sdk@1.20.1` directly from npm.
 
 ## Execution Scope at a Glance
 
@@ -37,7 +37,7 @@ cd typescript && CI=1 npx --yes pnpm@10 install && CI=1 npx --yes pnpm@10 test
 | `merchant-invoicing.mjs` | Offline Local Crypto | Private merchant payment + encrypted 88-bit `invRef` via watch-only `audivk1…` + verifiable Mode 1 receipt |
 | `gma-scanner.mjs` | Offline Fixture Recovery | Cold-seed & watch-only `audfvk1…` recovery over in-memory ledger page fixtures (mirroring `getMultipleAccounts` format) |
 | `arbitrary-token2022.mjs` | Offline Wire / Math | Permissionless Token-2022 `AssetVault` registration & 1-hop transfer-fee accounting |
-| `pq-txv2-readiness.mjs` | Offline Wire Audit | Solana `SIMD-0742` (`8 kB` / `12 kB`) + `SIMD-0759` (`ML-DSA-44`) wire-budget audit |
+| `pq-txv2-readiness.mjs` | Offline Wire Audit | Builds & sizes Tx v1 (`4 kB`) and builds + cryptographically verifies Tx v2 `ML-DSA-44` (`8 kB` / `12 kB`) across Native SOL & SPL Deposit, CardPay, and `PinCheckpoint` |
 | `contact-channel-recovery.mjs` | Offline Local Crypto | `1,166 B` X-Wing first contact + rotated `55 B` forward-secure Contact Channel recovery (with encrypted `invRef`) |
 
 ## 2. Rust (`5` Offline Native Binaries)

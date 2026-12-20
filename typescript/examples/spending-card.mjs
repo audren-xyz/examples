@@ -5,7 +5,7 @@ import {
   CARD_PROOF_LEN,
   CARD_RECLAIM_SIG_LEN,
   DEFAULT_PROGRAM_ID,
-  cardAtaPda,
+  SYSTEM_PROGRAM_ID,
   cardPda,
   computeCardConfigHash,
   ixCardPay,
@@ -16,7 +16,7 @@ import {
 } from "@audren-xyz/sdk";
 
 const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x33));
-const reclaimDest = "11111111111111111111111111111111";
+const reclaimDest = "3uWi9x2SRpmjztkpkr2WWeBoVq3exjXG2YfDWLvm8KsQ"; // nonzero synthetic owner (program rejects all-zero reclaim_dest)
 const merchant = "So11111111111111111111111111111111111111112";
 const inactivitySlots = 216_000n;
 
@@ -36,7 +36,6 @@ const cfgHash = computeCardConfigHash({
   inactivitySlots,
 });
 const cPda = cardPda(DEFAULT_PROGRAM_ID, card.cardId, cfgHash).address;
-const cAta = cardAtaPda(DEFAULT_PROGRAM_ID, cPda).address;
 
 const { instruction: initIx, cardAddress } = ixInitSpendingCard({
   payer: reclaimDest,
@@ -55,7 +54,7 @@ const { leafIdx, proof } = await card.signTapPersisted({
   cardPda: cPda,
   leafIdx: 0,
   recipient: merchant,
-  relayer: reclaimDest,
+  relayer: SYSTEM_PROGRAM_ID, // zero relayer for unbound, 0-fee Card tap
   amount: 5_000_000n,
   fee: 0n,
   flags: 0,
@@ -75,7 +74,7 @@ assert.equal(
     leafIdx: 0,
     expirySlot: 500n,
     recipient: merchant,
-    relayer: reclaimDest,
+    relayer: SYSTEM_PROGRAM_ID,
     amount: 5_000_000n,
     fee: 0n,
     flags: 0,
@@ -120,5 +119,5 @@ const reclaimIx = ixCardReclaim({
 assert.equal(reclaimIx.data.length, 578);
 
 console.log(
-  `[spending-card] OK — 1-TX WOTS+ Card=${cPda} ata=${cAta} init=${initIx.data.length} B pay=${payIx.data.length} B coldReclaim=${reclaimIx.data.length} B`,
+  `[spending-card] OK — 1-TX WOTS+ Native SOL Card=${cPda} init=${initIx.data.length} B pay=${payIx.data.length} B coldReclaim=${reclaimIx.data.length} B`,
 );

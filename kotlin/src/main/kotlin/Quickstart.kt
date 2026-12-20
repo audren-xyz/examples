@@ -5,7 +5,7 @@ fun main() {
     val wallet = audrenWalletFromSeed(seed)
     val programId = "AUDReapbi3T33idXqbFxdYTPrZ2sgoVq2RvZ9R5Gk4Nt"
     val poolPda = audrenPdaMaspPool(programId, 0u)
-    val reclaimDest = "11111111111111111111111111111111"
+    val reclaimDest = "3uWi9x2SRpmjztkpkr2WWeBoVq3exjXG2YfDWLvm8KsQ"
     val nativeMint = ByteArray(32)
 
     val card = audrenCardDerive(

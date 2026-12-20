@@ -104,6 +104,7 @@ const fit = checkDefiSettlementTxFit({
   routerProg: supplyCpi.routerProgramId,
   routerAccs: supplyCpi.remainingAccounts,
   routerIxData: supplyCpi.routerIxData,
+  prependInstructions: [refreshIx],
 });
 assert.equal(fit.ok, true);
 

@@ -4,10 +4,15 @@ import {
   AudrenWallet,
   CARD_PROOF_LEN,
   DEFAULT_PROGRAM_ID,
+  SOLANA_TX_SIZE_12KB,
   SOLANA_TX_SIZE_SIMD_0742,
   SOLANA_TX_V1_MAX_SIZE,
+  SPL_TOKEN_PROGRAM_ID,
+  USDC_MINT,
+  associatedTokenAddress,
   buildAndSignV1Transaction,
   buildAndSignV2Transaction,
+  cardAtaPda,
   cardPda,
   computeCardConfigHash,
   createEd25519Signer,
@@ -15,59 +20,109 @@ import {
   deriveAssetId,
   ixCardPay,
   ixDepositMasp,
+  ixPinCheckpoint,
   sealSelfBackupRandom,
   verifyV2Transaction,
 } from "@audren-xyz/sdk";
 
 // Solana Post-Quantum Roadmap Sizing Audit (`4 kB` Today -> `8 kB` SIMD-0742 -> `12 kB` + `ML-DSA-44` SIMD-0759)
-// Builds & cryptographically verifies REAL Tx v1 (`0x81` Ed25519) and Tx v2 (`0x82` FIPS 204 ML-DSA-44) wire bytes!
+// Builds & sizes Tx v1 (`0x81` Ed25519) and builds + cryptographically verifies Tx v2 (`0x82` FIPS 204 ML-DSA-44) wire bytes!
 const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x77));
 const edSigner = createEd25519Signer(new Uint8Array(32).fill(0x41));
 const pqSigner = createMlDsa44Signer(new Uint8Array(32).fill(0x42));
 const recentBlockhash = "11111111111111111111111111111111";
 const merchant = "So11111111111111111111111111111111111111112";
 const solAsset = deriveAssetId(new Uint8Array(32));
+const usdcAsset = deriveAssetId(USDC_MINT);
 
-// 1. DepositMasp: exact compiled Tx v1 (Ed25519) AND Tx v2 (FIPS 204 ML-DSA-44) wire bytes
-const sb = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, 10_000_000n, solAsset);
-const depIxEd = ixDepositMasp({
-  depositor: edSigner.publicKey,
-  epoch: 0,
-  assetKind: ASSET_KIND.NATIVE_SOL,
-  grossAmount: 10_000_000n,
-  ownerPk: alice.ownerPk,
-  rho: sb.rho,
-  leafPageId: 0,
-  sb55: { viewTag: sb.viewTag, backup55: sb.backup55, memoPageId: 0 },
-});
-const depIxPq = ixDepositMasp({
-  depositor: pqSigner.publicKey,
-  epoch: 0,
-  assetKind: ASSET_KIND.NATIVE_SOL,
-  grossAmount: 10_000_000n,
-  ownerPk: alice.ownerPk,
-  rho: sb.rho,
-  leafPageId: 0,
-  sb55: { viewTag: sb.viewTag, backup55: sb.backup55, memoPageId: 0 },
-});
-const depV1 = buildAndSignV1Transaction({
+// 1. Native SOL & SPL DepositMasp: exact compiled Tx v1 (Ed25519) AND Tx v2 (FIPS 204 ML-DSA-44) wire bytes
+const sbSol = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, 10_000_000n, solAsset);
+const depSolEd = buildAndSignV1Transaction({
   feePayer: edSigner,
   recentBlockhash,
-  instructions: [depIxEd],
+  instructions: [
+    ixDepositMasp({
+      depositor: edSigner.publicKey,
+      epoch: 0,
+      assetKind: ASSET_KIND.NATIVE_SOL,
+      grossAmount: 10_000_000n,
+      ownerPk: alice.ownerPk,
+      rho: sbSol.rho,
+      leafPageId: 0,
+      sb55: { viewTag: sbSol.viewTag, backup55: sbSol.backup55, memoPageId: 0 },
+    }),
+  ],
   config: { computeUnitLimit: 120_000 },
 });
-const depV2 = buildAndSignV2Transaction({
+const depSolPq = buildAndSignV2Transaction({
   feePayer: pqSigner,
   recentBlockhash,
-  instructions: [depIxPq],
+  instructions: [
+    ixDepositMasp({
+      depositor: pqSigner.publicKey,
+      epoch: 0,
+      assetKind: ASSET_KIND.NATIVE_SOL,
+      grossAmount: 10_000_000n,
+      ownerPk: alice.ownerPk,
+      rho: sbSol.rho,
+      leafPageId: 0,
+      sb55: { viewTag: sbSol.viewTag, backup55: sbSol.backup55, memoPageId: 0 },
+    }),
+  ],
   config: { computeUnitLimit: 120_000 },
   maxWireSize: SOLANA_TX_SIZE_SIMD_0742,
 });
-assert.ok(depV1.wireBytes.length <= SOLANA_TX_V1_MAX_SIZE, "DepositMasp v1 must fit in 4,096 B today");
-assert.ok(depV2.wireBytes.length <= SOLANA_TX_SIZE_SIMD_0742, "DepositMasp v2 (ML-DSA-44) must fit in 8,192 B");
-assert.equal(verifyV2Transaction(depV2.wireBytes).ok, true, "DepositMasp ML-DSA-44 TxV2 signature must verify");
+assert.ok(depSolEd.wireBytes.length <= SOLANA_TX_V1_MAX_SIZE);
+assert.ok(depSolPq.wireBytes.length <= SOLANA_TX_SIZE_SIMD_0742);
+assert.equal(verifyV2Transaction(depSolPq.wireBytes).ok, true);
 
-// 2. WOTS+ Spending Card Tap: exact compiled Tx v1 (Ed25519) AND Tx v2 (FIPS 204 ML-DSA-44) wire bytes
+const sbUsdc = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, 10_000_000n, usdcAsset);
+const depSplEd = buildAndSignV1Transaction({
+  feePayer: edSigner,
+  recentBlockhash,
+  instructions: [
+    ixDepositMasp({
+      depositor: edSigner.publicKey,
+      epoch: 0,
+      assetKind: ASSET_KIND.SPL_TOKEN,
+      mint: USDC_MINT,
+      tokenProg: SPL_TOKEN_PROGRAM_ID,
+      userAta: associatedTokenAddress(edSigner.publicKey, USDC_MINT, SPL_TOKEN_PROGRAM_ID).address,
+      grossAmount: 10_000_000n,
+      ownerPk: alice.ownerPk,
+      rho: sbUsdc.rho,
+      leafPageId: 0,
+      sb55: { viewTag: sbUsdc.viewTag, backup55: sbUsdc.backup55, memoPageId: 0 },
+    }),
+  ],
+  config: { computeUnitLimit: 120_000 },
+});
+const depSplPq = buildAndSignV2Transaction({
+  feePayer: pqSigner,
+  recentBlockhash,
+  instructions: [
+    ixDepositMasp({
+      depositor: pqSigner.publicKey,
+      epoch: 0,
+      assetKind: ASSET_KIND.SPL_TOKEN,
+      mint: USDC_MINT,
+      tokenProg: SPL_TOKEN_PROGRAM_ID,
+      userAta: associatedTokenAddress(pqSigner.publicKey, USDC_MINT, SPL_TOKEN_PROGRAM_ID).address,
+      grossAmount: 10_000_000n,
+      ownerPk: alice.ownerPk,
+      rho: sbUsdc.rho,
+      leafPageId: 0,
+      sb55: { viewTag: sbUsdc.viewTag, backup55: sbUsdc.backup55, memoPageId: 0 },
+    }),
+  ],
+  config: { computeUnitLimit: 120_000 },
+  maxWireSize: SOLANA_TX_SIZE_SIMD_0742,
+});
+assert.ok(depSplEd.wireBytes.length <= SOLANA_TX_V1_MAX_SIZE);
+assert.ok(depSplPq.wireBytes.length <= SOLANA_TX_SIZE_SIMD_0742);
+assert.equal(verifyV2Transaction(depSplPq.wireBytes).ok, true);
+
+// 2. Native SOL & SPL WOTS+ Spending Card Tap: exact compiled Tx v1 & verified Tx v2 (ML-DSA-44) wire bytes
 const card = alice.deriveSpendingCard({
   cardNonce: 0,
   assetKind: ASSET_KIND.NATIVE_SOL,
@@ -84,48 +139,110 @@ const cfgHash = computeCardConfigHash({
   inactivitySlots: 432_000n,
 });
 const cPda = cardPda(DEFAULT_PROGRAM_ID, card.cardId, cfgHash).address;
+const cAta = cardAtaPda(DEFAULT_PROGRAM_ID, cPda).address;
 const proof = new Uint8Array(CARD_PROOF_LEN);
-const cardIxEd = ixCardPay({
-  payer: edSigner.publicKey,
-  cardPda: cPda,
-  assetKind: ASSET_KIND.NATIVE_SOL,
-  recipient: merchant,
-  flags: 0,
-  leafIdx: 0,
-  amount: 5_000_000n,
-  fee: 0n,
-  expirySlot: 500n,
-  proof,
-});
-const cardIxPq = ixCardPay({
-  payer: pqSigner.publicKey,
-  cardPda: cPda,
-  assetKind: ASSET_KIND.NATIVE_SOL,
-  recipient: merchant,
-  flags: 0,
-  leafIdx: 0,
-  amount: 5_000_000n,
-  fee: 0n,
-  expirySlot: 500n,
-  proof,
-});
-const cardV1 = buildAndSignV1Transaction({
+const cardSolEd = buildAndSignV1Transaction({
   feePayer: edSigner,
   recentBlockhash,
-  instructions: [cardIxEd],
+  instructions: [
+    ixCardPay({
+      payer: edSigner.publicKey,
+      cardPda: cPda,
+      assetKind: ASSET_KIND.NATIVE_SOL,
+      recipient: merchant,
+      flags: 0,
+      leafIdx: 0,
+      amount: 5_000_000n,
+      fee: 0n,
+      expirySlot: 500n,
+      proof,
+    }),
+  ],
   config: { computeUnitLimit: 100_000 },
 });
-const cardV2 = buildAndSignV2Transaction({
+const cardSolPq = buildAndSignV2Transaction({
   feePayer: pqSigner,
   recentBlockhash,
-  instructions: [cardIxPq],
+  instructions: [
+    ixCardPay({
+      payer: pqSigner.publicKey,
+      cardPda: cPda,
+      assetKind: ASSET_KIND.NATIVE_SOL,
+      recipient: merchant,
+      flags: 0,
+      leafIdx: 0,
+      amount: 5_000_000n,
+      fee: 0n,
+      expirySlot: 500n,
+      proof,
+    }),
+  ],
   config: { computeUnitLimit: 100_000 },
   maxWireSize: SOLANA_TX_SIZE_SIMD_0742,
 });
-assert.ok(cardV1.wireBytes.length <= SOLANA_TX_V1_MAX_SIZE, "CardPay v1 must fit in 4,096 B today");
-assert.ok(cardV2.wireBytes.length <= SOLANA_TX_SIZE_SIMD_0742, "CardPay v2 (ML-DSA-44) must fit in 8,192 B");
-assert.equal(verifyV2Transaction(cardV2.wireBytes).ok, true, "CardPay ML-DSA-44 TxV2 signature must verify");
+assert.ok(cardSolEd.wireBytes.length <= SOLANA_TX_V1_MAX_SIZE);
+assert.ok(cardSolPq.wireBytes.length <= SOLANA_TX_SIZE_SIMD_0742);
+assert.equal(verifyV2Transaction(cardSolPq.wireBytes).ok, true);
+
+const cardSplEd = buildAndSignV1Transaction({
+  feePayer: edSigner,
+  recentBlockhash,
+  instructions: [
+    ixCardPay({
+      payer: edSigner.publicKey,
+      cardPda: cPda,
+      cardAta: cAta,
+      assetKind: ASSET_KIND.SPL_TOKEN,
+      mint: USDC_MINT,
+      tokenProg: SPL_TOKEN_PROGRAM_ID,
+      recipient: associatedTokenAddress(merchant, USDC_MINT, SPL_TOKEN_PROGRAM_ID).address,
+      flags: 0,
+      leafIdx: 0,
+      amount: 5_000_000n,
+      fee: 0n,
+      expirySlot: 500n,
+      proof,
+    }),
+  ],
+  config: { computeUnitLimit: 100_000 },
+});
+const cardSplPq = buildAndSignV2Transaction({
+  feePayer: pqSigner,
+  recentBlockhash,
+  instructions: [
+    ixCardPay({
+      payer: pqSigner.publicKey,
+      cardPda: cPda,
+      cardAta: cAta,
+      assetKind: ASSET_KIND.SPL_TOKEN,
+      mint: USDC_MINT,
+      tokenProg: SPL_TOKEN_PROGRAM_ID,
+      recipient: associatedTokenAddress(merchant, USDC_MINT, SPL_TOKEN_PROGRAM_ID).address,
+      flags: 0,
+      leafIdx: 0,
+      amount: 5_000_000n,
+      fee: 0n,
+      expirySlot: 500n,
+      proof,
+    }),
+  ],
+  config: { computeUnitLimit: 100_000 },
+  maxWireSize: SOLANA_TX_SIZE_12KB,
+});
+assert.ok(cardSplEd.wireBytes.length <= SOLANA_TX_V1_MAX_SIZE);
+assert.ok(cardSplPq.wireBytes.length <= SOLANA_TX_SIZE_SIMD_0742);
+assert.ok(cardSplPq.wireBytes.length <= SOLANA_TX_SIZE_12KB);
+assert.equal(verifyV2Transaction(cardSplPq.wireBytes).ok, true);
+
+// 3. PinCheckpoint wire audit
+const pinV1 = buildAndSignV1Transaction({
+  feePayer: edSigner,
+  recentBlockhash,
+  instructions: [ixPinCheckpoint({ payer: edSigner.publicKey, epoch: 0 })],
+  config: { computeUnitLimit: 30_000 },
+});
+assert.ok(pinV1.wireBytes.length <= SOLANA_TX_V1_MAX_SIZE);
 
 console.log(
-  `[pq-txv2-readiness] OK — Exact compiled wire bytes: Deposit v1=${depV1.wireBytes.length} B / v2(ML-DSA-44)=${depV2.wireBytes.length} B (<8kB, 1 TX), CardPay v1=${cardV1.wireBytes.length} B / v2(ML-DSA-44)=${cardV2.wireBytes.length} B (<8kB, 1 TX)`,
+  `[pq-txv2-readiness] OK — Exact compiled wire bytes: Deposit(SOL=${depSolEd.wireBytes.length}/${depSolPq.wireBytes.length} B, SPL=${depSplEd.wireBytes.length}/${depSplPq.wireBytes.length} B), CardPay(SOL=${cardSolEd.wireBytes.length}/${cardSolPq.wireBytes.length} B, SPL=${cardSplEd.wireBytes.length}/${cardSplPq.wireBytes.length} B), PinCheckpoint=${pinV1.wireBytes.length} B (all <8kB & <12kB, 1 TX)`,
 );
