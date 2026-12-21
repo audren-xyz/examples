@@ -61,7 +61,20 @@ const grant = controller.approveGrant({
   snapshotKind: "live",
   singleUse: true,
 });
-verifier.registerGrant(grant);
+// The relying party states the terms it requires; a grant naming another program, pool, token, recipient or a
+// lower threshold is refused here, before any proof is looked at.
+verifier.registerGrant(grant, {
+  cluster: "mainnet-beta",
+  programId: DEFAULT_PROGRAM_ID,
+  mint: USDC_MINT,
+  minAmount: 100_000_000_000n,
+  recipient: "Institutional Desk",
+  purpose: "Trading eligibility",
+});
+assert.throws(
+  () => new PermissionProofVerifier().registerGrant({ ...grant, minAmount: 1n }, { mint: USDC_MINT, minAmount: 100_000_000_000n, recipient: "Institutional Desk" }),
+  /below the required minimum/,
+);
 
 const req = verifier.issueRequest({ grantId: grant.grantId, snapshot, nowSec: now });
 const ans = controller.answerRequest({
@@ -72,7 +85,8 @@ const ans = controller.answerRequest({
   forestBasePos: bp,
   imt,
   in1: forest.witnessFor(alice.spendSk, alice.nk, sb.rho, noteAmt, usdcAsset, gpos),
-  expiresAtSlot: 10_000n,
+  // Slot expiry stays within the grant's proof lifetime (300 s, at most 3 slots per second).
+  expiresAtSlot: snapshot.slot + 900n,
   scopeId: 1,
   nowSec: now,
 });
@@ -86,7 +100,7 @@ const ok = verifier.verifyPresentation({
   forestBasePos: bp,
   expectedRecipient: "Institutional Desk",
   expectedPurpose: "Trading eligibility",
-  trustedSnapshot: snapshot,
+  trustedSnapshot: snapshot, latestSlot: snapshot.slot,
   nowSec: now + 5,
 });
 assert.equal(ok.ok, true);
@@ -98,7 +112,7 @@ const replay = verifier.verifyPresentation({
   forestBasePos: bp,
   expectedRecipient: "Institutional Desk",
   expectedPurpose: "Trading eligibility",
-  trustedSnapshot: snapshot,
+  trustedSnapshot: snapshot, latestSlot: snapshot.slot,
   nowSec: now + 6,
 });
 assert.equal(replay.ok, false);
@@ -110,7 +124,7 @@ const wrongRecip = verifier.verifyPresentation({
   forestBasePos: bp,
   expectedRecipient: "Other Desk",
   expectedPurpose: "Trading eligibility",
-  trustedSnapshot: snapshot,
+  trustedSnapshot: snapshot, latestSlot: snapshot.slot,
   nowSec: now + 5,
 });
 assert.equal(wrongRecip.ok, false);
@@ -126,7 +140,8 @@ const postRevokeAns = controller.answerRequest({
   forestBasePos: bp,
   imt,
   in1: forest.witnessFor(alice.spendSk, alice.nk, sb.rho, noteAmt, usdcAsset, gpos),
-  expiresAtSlot: 10_000n,
+  // Slot expiry stays within the grant's proof lifetime (300 s, at most 3 slots per second).
+  expiresAtSlot: snapshot.slot + 900n,
   scopeId: 1,
   nowSec: now + 11,
 });

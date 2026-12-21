@@ -1,8 +1,10 @@
 use audren_client::disclosure::{
-    compute_permission_challenge, generate_mode3_threshold_proof, ImtShardSnapshot,
-    PaymentReceipt, PermissionProofVerifier, PermissionReject, PermissionSnapshot,
-    ProofPermissionGrant, ProofPermissionRequest, SnapshotKind,
+    compute_permission_challenge, generate_mode3_threshold_proof, permission_verifier_id,
+    GrantExpectations, ImtShardSnapshot, PaymentReceipt, PermissionProofVerifier, PermissionReject,
+    PermissionSnapshot, ProofPermissionGrant, ProofPermissionRequest, SnapshotKind,
+    DEFAULT_PERMISSION_SCOPE_ID,
 };
+use audren_client::pda::masp_pool_pda;
 use audren_client::trees::compute_forest_snapshot_hash;
 use audren_client::AudrenWallet;
 use audren_core::{DEFAULT_PROGRAM_ID, LEAF_PAGE_HDR, LEAF_PAGE_SIZE, MAGIC_LEAF};
@@ -10,6 +12,7 @@ use audren_prover::{
     derive_asset_id, digest_to_bytes, hash_nullifier, sha256_slices, HostSha256, ImtClient,
     RedundantForestClient,
 };
+use solana_address::Address;
 
 fn main() {
     let alice = AudrenWallet::from_seed(sha256_slices(&[b"ex/audit/alice"]));
@@ -27,9 +30,17 @@ fn main() {
     imt.insert(HostSha256, &sha256_slices(&[b"unrelated-spent-nf"]))
         .expect("insert unrelated nf");
 
-    // Mode 1: Scoped Single-TX View Key (`audtx1...`) verified directly against an 8,256 B LeafPage (ZERO viewing keys shared!)
+    // Mode 1: Scoped Single-TX View Key (`audtx1...`), ZERO viewing keys shared.
+    // A receipt is proof of payment only against a leaf the verifier read from the chain:
+    // `is_preimage_consistent` says the receipt is well formed, `verify_on_chain` says the note exists.
+    // In production the leaf comes from `trees::verify_leaf_pages`, which authenticates every
+    // LeafPage against the MaspPool roots.
     let receipt = PaymentReceipt::build_with_ref(0, gpos, &alice.owner_pk(), &rho, amount, mint, *b"INV-2026-01");
-    assert!(receipt.verify(Some(&digest_to_bytes(&cm))));
+    assert!(receipt.is_preimage_consistent());
+    assert!(receipt.verify_on_chain(&digest_to_bytes(&cm)));
+    // The same note claimed at 100x its amount: perfectly self-consistent, and not on the chain.
+    let inflated = PaymentReceipt::build(0, gpos, &alice.owner_pk(), &rho, amount * 100, mint);
+    assert!(inflated.is_preimage_consistent() && !inflated.verify_on_chain(&digest_to_bytes(&cm)));
     let tx_view_key = receipt
         .encode_tx_view_key("mainnet-beta", &DEFAULT_PROGRAM_ID, None)
         .expect("encode audtx1");
@@ -51,6 +62,8 @@ fn main() {
     assert!(view_key.ivk_bech32().starts_with("audivk1"));
 
     // Mode 3: Scoped Zero-TX Proof Permission (`>= 10 SOL`, recipient-bound, expiring, single-use!)
+    // The wallet's note must sit in an ImtShard that already has an on-chain account (created by the
+    // first spend into that shard); the relying party checks non-membership against that account.
     let in1 = forest.witness_for(alice.spend_sk(), alice.nk(), rho, amount, asset, gpos);
     let nf1 = digest_to_bytes(&hash_nullifier(&alice.nk(), &rho, gpos));
     let shard1 = nf1[0];
@@ -72,7 +85,7 @@ fn main() {
         grant_id: [0xaa; 32],
         cluster: "mainnet-beta".into(),
         program_id: DEFAULT_PROGRAM_ID,
-        pool_pda: [2u8; 32],
+        pool_pda: *masp_pool_pda(&Address::new_from_array(DEFAULT_PROGRAM_ID), 0).0.as_array(),
         epoch: 0,
         recipient: "goldman.example".into(),
         purpose: "Trading eligibility".into(),
@@ -97,8 +110,28 @@ fn main() {
         expires_at_sec: t0 + 300,
         snapshot: snapshot.clone(),
     };
-    let ch = compute_permission_challenge(&grant, &req);
-    let verifier_id = sha256_slices(&[b"verifier|", grant.recipient.as_bytes()]);
+    // Relying party: its own terms decide which grants it accepts. Everything not stated here is the
+    // strict default (mainnet-beta, canonical program, epoch 0, live snapshot, single use, <= 1 h proofs).
+    let goldman = GrantExpectations {
+        purpose: Some("Trading eligibility".into()),
+        ..GrantExpectations::new(mint, 10_000_000_000, "goldman.example")
+    };
+    let mut verifier = PermissionProofVerifier::new();
+    verifier.register_grant(grant.clone(), &goldman).expect("grant meets the relying party's terms");
+    // The same grant offered to anyone else is refused before any proof is looked at.
+    assert_eq!(
+        PermissionProofVerifier::new().register_grant(grant.clone(), &GrantExpectations::new(mint, 10_000_000_000, "other.example")),
+        Err(PermissionReject::RecipientMismatch)
+    );
+    assert_eq!(
+        PermissionProofVerifier::new().register_grant(grant.clone(), &GrantExpectations::new(mint, 20_000_000_000, "goldman.example")),
+        Err(PermissionReject::MinAmountMismatch)
+    );
+    // The relying party issues the request (fresh nonce, its own times, the pool state it read).
+    verifier.register_issued_request(&req).expect("grant is registered");
+
+    // Wallet: prove over the issued request, valid for 600 slots (the grant allows 300 s x 5 slots).
+    let current_slot = snapshot.slot + 3; // the relying party's own reading of the chain clock
     let proof = generate_mode3_threshold_proof(
         &grant.program_id,
         grant.epoch,
@@ -108,30 +141,30 @@ fn main() {
         in1,
         None,
         grant.min_amount,
-        snapshot.slot + 10_000,
-        &verifier_id,
-        1,
-        ch,
+        snapshot.slot + 600,
+        &permission_verifier_id(&grant.recipient),
+        DEFAULT_PERMISSION_SCOPE_ID,
+        compute_permission_challenge(&grant, &req),
         [0x88; 32],
     )
     .expect("generate Mode 3 threshold proof");
 
-    let mut verifier = PermissionProofVerifier::new();
+    // A request the wallet made up itself (its own nonce) is not one the relying party issued.
+    let invented = ProofPermissionRequest { request_nonce: [0xcc; 32], ..req.clone() };
     assert_eq!(
-        verifier.verify_presentation(&grant, &req, &proof, &roots, &bp, "other.example", Some("Trading eligibility"), t0 + 1, &snapshot),
-        Err(PermissionReject::RecipientMismatch)
+        verifier.verify_presentation(&invented, &proof, &roots, &bp, DEFAULT_PERMISSION_SCOPE_ID, t0 + 1, current_slot, &snapshot),
+        Err(PermissionReject::UnissuedRequest)
     );
     verifier
-        .verify_presentation(&grant, &req, &proof, &roots, &bp, "goldman.example", Some("Trading eligibility"), t0 + 1, &snapshot)
+        .verify_presentation(&req, &proof, &roots, &bp, DEFAULT_PERMISSION_SCOPE_ID, t0 + 1, current_slot, &snapshot)
         .expect("first presentation MUST pass");
-    assert!(
-        verifier
-            .verify_presentation(&grant, &req, &proof, &roots, &bp, "goldman.example", Some("Trading eligibility"), t0 + 2, &snapshot)
-            .is_err()
+    assert_eq!(
+        verifier.verify_presentation(&req, &proof, &roots, &bp, DEFAULT_PERMISSION_SCOPE_ID, t0 + 2, current_slot, &snapshot),
+        Err(PermissionReject::AlreadyUsed)
     );
 
     println!(
-        "[rust institutional_audit] OK — Scoped audtx1… key + Mode 2 viewKey + Mode 3 Proof Permission ({} B proof, 0 Solana txs, wrong-recipient & replay rejected)",
+        "[rust institutional_audit] OK — Scoped audtx1… key + Mode 2 viewKey + Mode 3 Proof Permission ({} B proof, 0 Solana txs; foreign relying party, invented request & replay rejected)",
         proof.proof.len()
     );
 }

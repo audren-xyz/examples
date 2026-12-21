@@ -1,13 +1,13 @@
 # Audren Four-Language Examples (`PROTOCOL_VERSION = 1`)
 
-Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.20.3`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — starting with a **zero-SDK, zero-Gateway** raw Solana integration built directly from the published Codama & Anchor IDLs.
+Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.21.0`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — starting with a **zero-SDK, zero-Gateway** raw Solana integration built directly from the published Codama & Anchor IDLs.
 
 > **Prerequisites:** Clone [`audren-xyz/audren`](https://github.com/audren-xyz/audren) as a sibling directory (`../audren`) and build the local SDK and FFI crates (matching `.github/workflows/ci.yml`):
 > ```bash
 > (cd ../audren/packages/sdk && CI=1 npx --yes pnpm@10 install --frozen-lockfile && pnpm build)
 > (cd ../audren && cargo build -p audren-ffi --release) # required for Swift & Kotlin examples
 > ```
-> TypeScript applications outside this repo can also install `@audren-xyz/sdk@1.20.3` directly from npm.
+> TypeScript applications outside this repo can also install `@audren-xyz/sdk@1.21.0` directly from npm.
 
 ## Execution Scope at a Glance
 
@@ -49,9 +49,19 @@ for b in quickstart shielded_transfer spending_card institutional_audit custom_e
 done
 ```
 
+| Binary | Demonstrates |
+|---|---|
+| `quickstart` | Native `SmallWood+GKR` spend proof generation and verification |
+| `shielded_transfer` | `1,166 B` X-Wing first contact + rotated `55 B` Contact Channel repeat payment |
+| `spending_card` | `sign_card_tap` (seed-derived signing randomness, tap counter stored before any signature is released), tap confirmation rule (`next_tap == tap_index + 1`), `576 B` cold-seed reclaim, Bearer Claim Link |
+| `institutional_audit` | Mode 1 receipt (`is_preimage_consistent` vs `verify_on_chain`), Mode 2 viewing keys, Mode 3 Proof Permission where the relying party states its own `GrantExpectations`, registers the grant and the request it issued, and rejects a foreign relying party, an invented request and a replay |
+| `custom_escrow_cpi` | Ephemeral DeFi key, `146 B` recovery bundle, per-swap escrow & Heavy-DeFi Ticket PDAs |
+
 ## 3. Swift (`iOS 15+ / macOS 13+`) & Kotlin (`Android / JVM 21`)
 
 ```bash
 (cd swift/quickstart && swift run AudrenQuickstart)
 (cd kotlin && gradle run --quiet)
 ```
+
+Both quickstarts run the same steps through the UniFFI bindings: wallet and card derivation, a deterministic card tap bound to the wallet's persisted tap counter, cold-seed reclaim, a Claim Link, local matching of the wallet's own DeFi tickets, a Scoped Single-TX View Key checked for program and cluster, the typed ledger-read errors (`MalformedAccount` / `InconsistentSnapshot` / `StaleSnapshot`) with the read-again rule, and a relying party's `FfiGrantExpectations` refusing a grant for another cluster.

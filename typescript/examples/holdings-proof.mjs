@@ -141,17 +141,24 @@ const proof = generateMode3ThresholdProof({
   scopeId: 1,
   challenge: sha256Slices(new TextEncoder().encode("holdings-challenge-1")),
 });
-assert.equal(
-  verifyMode3ThresholdProof({
-    prover,
-    proof,
-    forestRoots: roots,
-    forestBasePos: bp,
-    snapshot,
-    currentSlot: 100n,
-  }).ok,
-  true,
-);
+// The verifier checks the proof against ITS OWN terms. A proof names its own threshold, asset, verifier and
+// challenge, so a verifier that only checks a proof against itself would accept one made for someone else.
+const verifierTerms = {
+  programId: DEFAULT_PROGRAM_ID,
+  mint: USDC_MINT,
+  minThreshold: 100_000_000_000n,
+  verifierId: sha256Slices(new TextEncoder().encode("exchange.example")),
+  challenge: sha256Slices(new TextEncoder().encode("holdings-challenge-1")),
+};
+const verifyAgainst = (snap, currentSlot, expected) =>
+  verifyMode3ThresholdProof({ prover, proof, forestRoots: roots, forestBasePos: bp, snapshot: snap, currentSlot, expected });
+assert.equal(verifyAgainst(snapshot, 100n, verifierTerms).ok, true);
+// Proof made for another verifier, answering another challenge, or below the required amount: rejected.
+assert.equal(verifyAgainst(snapshot, 100n, { ...verifierTerms, verifierId: sha256Slices(new TextEncoder().encode("other.example")) }).ok, false);
+assert.equal(verifyAgainst(snapshot, 100n, { ...verifierTerms, challenge: sha256Slices(new TextEncoder().encode("another-challenge")) }).ok, false);
+assert.equal(verifyAgainst(snapshot, 100n, { ...verifierTerms, minThreshold: 100_000_000_001n }).ok, false);
+// Past its expiry slot (read from the Solana clock by the verifier): rejected.
+assert.equal(verifyAgainst(snapshot, 10_001n, verifierTerms).ok, false);
 
 // After spending the note, verifying against updated IMT MUST FAIL!
 imt.insert(nf1);
@@ -160,15 +167,5 @@ const postSpendSnap = {
   slot: 101n,
   imtShards: [{ shardId: shard1, nextIdx: imt.shards[shard1].nextIdx(), root: imt.shards[shard1].root() }],
 };
-assert.equal(
-  verifyMode3ThresholdProof({
-    prover,
-    proof,
-    forestRoots: roots,
-    forestBasePos: bp,
-    snapshot: postSpendSnap,
-    currentSlot: 101n,
-  }).ok,
-  false,
-);
+assert.equal(verifyAgainst(postSpendSnap, 101n, verifierTerms).ok, false);
 console.log(`[holdings-proof] OK — Scoped audtx1… key + Audit Bundle + Mode 3 unspent proof (${proof.proofBytes.length} B, 0 TXs; post-spend rejected)`);

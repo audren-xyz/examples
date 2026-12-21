@@ -299,6 +299,8 @@ const verifiedLedger = await syncLedgerFromGateway(
       };
     },
   },
+  // This synthetic fixture has no ImtShard accounts, so shard-root verification is switched off HERE ONLY.
+  // Real apps leave `verifyTouchedShards` at its default (on).
   { rpc, verifyTouchedShards: false },
 );
 

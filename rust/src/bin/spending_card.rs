@@ -1,6 +1,6 @@
 use audren_client::pda::card_pda;
 use audren_client::trees::ParsedCardAccount;
-use audren_client::{sign_card_cold_reclaim_fast, AudrenWallet};
+use audren_client::{sign_card_cold_reclaim_fast, sign_card_tap, AudrenWallet};
 use audren_core::{ASSET_NATIVE_SOL, DEFAULT_PROGRAM_ID, WSOL_MINT};
 use audren_prover::{
     compute_card_config_hash, sha256_slices, verify_card_reclaim_sig, verify_card_sig,
@@ -34,28 +34,29 @@ fn main() {
     );
     let (card_addr, _) = card_pda(&pid, &card.card_id, &cfg_hash);
 
-    // 2. 1-TX Everyday Payment ($5 coffee tap) using persist-before-release signing
+    // 2. 1-TX Everyday Payment ($5 coffee tap). `sign_card_tap` derives the signing randomness from
+    //    the card seed and the message, and stores the next tap index BEFORE releasing any signature
+    //    byte: a retry of the same payment is byte-identical, a different payment needs a new leaf.
     let merchant = [0x22u8; 32];
+    let tap_index = 0u16;
     let mut persisted_counter = 0u16;
-    let pay_sig = card
-        .sign_tap_persisted(
-            HostSha256,
-            card_addr.as_array(),
-            0,
-            &merchant,
-            &[0u8; 32],
-            5_000_000,
-            0,
-            0,
-            500,
-            [0x42; 16],
-            |next| -> Result<(), &'static str> {
-                persisted_counter = next;
-                Ok(())
-            },
-        )
-        .expect("sign WOTS+ card pay");
-    assert_eq!(persisted_counter, 1);
+    let pay_sig = sign_card_tap(
+        &mut card,
+        card_addr.as_array(),
+        tap_index,
+        &merchant,
+        &[0u8; 32],
+        5_000_000,
+        0,
+        0,
+        500,
+        |next| -> Result<(), &'static str> {
+            persisted_counter = next; // production: write to durable storage, then return
+            Ok(())
+        },
+    )
+    .expect("sign WOTS+ card pay");
+    assert_eq!(persisted_counter, tap_index + 1);
     assert_eq!(pay_sig.len(), CARD_PROOF_LEN);
     verify_card_sig(
         HostSha256,
@@ -92,6 +93,9 @@ fn main() {
         card_ata_key: [0u8; 32], // Native SOL cards hold lamports directly on CardAccount (no SPL ATA)
         config_hash: cfg_hash,
     };
+    // The tap is confirmed only when the on-chain counter is exactly `tap_index + 1`: a higher value
+    // means a different tap landed, and a closed card (tombstone) is no evidence of payment.
+    assert_eq!(parsed_card.next_tap, tap_index + 1);
     let matched = alice
         .match_card_account(&parsed_card, "mainnet-beta", 16, None)
         .expect("fast 4-hash card ownership match");
