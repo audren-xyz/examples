@@ -39,7 +39,8 @@ assert.equal(opened.note.amount, 10_000_000n);
 assert.equal(decodeInvRefUtf8(opened.note.invRef), "HELLO-BOB");
 const bobChan = opened.channel;
 
-// 3. Alice rotates forward-secure channel across 3 epochs and sends 55 B repeat memos with encrypted invRef (0 B X-Wing overhead!)
+// 3. Alice rotates the channel key 3 times and sends 55 B repeat memos with encrypted invRef (0 B X-Wing overhead).
+//    Rotation protects earlier payments only: a leaked channel key opens every later payment on this channel.
 const payments = [];
 for (let i = 0; i < 3; i++) {
   aliceChan.rotate();

@@ -10,8 +10,8 @@
  *   4. Open or expired 2-TX Private DeFi Escrow Tickets (`AUDRTKT1`) matched 100% locally via `gPA` (zero spent nullifiers sent to RPC!)
  *   5. Registered short `aud1…` address (`StealthDir`, verified against this Vault's `ownerPk`)
  *
- * Also demonstrates optional RPC-verified Gateway page loading (`syncLedgerFromGateway(..., { rpc })`) — completely optional
- * and cross-checked against live Solana RPC `MaspPool`, `PoolConfig`, and active memo/ciphertext pages!
+ * Also demonstrates optional Gateway page loading (`syncLedgerFromGateway(..., { rpc })`). Leaf and nullifier pages are
+ * verified against the roots your own RPC returns; memo and mail pages are checked for structure and completeness only.
  */
 import assert from "node:assert/strict";
 import {

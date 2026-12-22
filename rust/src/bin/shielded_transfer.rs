@@ -9,7 +9,7 @@ fn main() {
     let bob = AudrenWallet::from_seed(sha256_slices(&[b"ex/transfer/bob"]));
     let wsol = derive_asset_id(&WSOL_MINT);
 
-    // 1. First contact: 1,166 B Hybrid PQ X-Wing mail with 88-bit inv_ref establishes a forward-secure Contact Channel
+    // 1. First contact: 1,166 B Hybrid PQ X-Wing mail with 88-bit inv_ref establishes a Contact Channel
     let inv1 = *b"INV-2026-01";
     let (_rho1, cm1, mail1166, mut alice_chan) = send_stealth_xwing_deterministic(
         &bob.owner_pk(),
