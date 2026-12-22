@@ -91,7 +91,7 @@ const sha256 = (...parts) => {
 };
 const masterSeed = Buffer.alloc(32, 0x42);
 
-// 5a. 4-hash Spending Card ownership match against any raw 288 B `CardAccount` (`AUDRCRD1`)
+// 5a. Spending Card id derived from the seed with four SHA-256 calls and compared with a raw 288 B `CardAccount` (`AUDRCRD1`)
 const cardNonceLe = Buffer.alloc(8);
 cardNonceLe.writeBigUInt64LE(0n, 0);
 const cardSeed = sha256(Buffer.from("AUDR-CARD-SEED|"), masterSeed, cardNonceLe);

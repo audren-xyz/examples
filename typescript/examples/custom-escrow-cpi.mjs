@@ -5,7 +5,7 @@
  * This example shows BOTH universal lanes side-by-side:
  * 1. **Direct Escrow CPI (`0x05 ExecViaEscrowMasp` or `0x0D OpenDefiEscrow` -> `0x0E SettleDefiEscrow`):**
  *    For any Solana program whose authority signer is readonly (`isWritable = false`) — e.g.
- *    DEX aggregators, custom AMMs, Kamino `KLend`, or custom settlement contracts (~1.33M CU free).
+ *    DEX aggregators, custom AMMs, Kamino `KLend`, or custom settlement contracts (~1.3M CU free).
  * 2. **Seed-Derived 2-Step Disposable Signer (`0x04 SpendMasp` -> target protocol -> sweep `0x03 DepositMasp`):**
  *    For any Solana program whose Anchor IDL declares `#[account(mut)] pub signer: Signer` or
  *    requires multi-instruction setup — e.g. Jupiter Lend Earn, Kamino `KVault`, staking, or

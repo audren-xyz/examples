@@ -4,7 +4,7 @@
  * Demonstrates picking ANY Solana DEX aggregator — **Jupiter**, **bloXroute (Blox)**,
  * **Titan**, **DFlow**, **OKX**, **Bedrock**, `'auto'` parallel best-price racing, or your
  * own **custom adapter** — and binding its CPI instruction straight into Audren's isolated
- * one-time escrow (`0x0D OpenDefiEscrow` -> `0x0E SettleDefiEscrow`, ~1.33M CU free).
+ * one-time escrow (`0x0D OpenDefiEscrow` -> `0x0E SettleDefiEscrow`, ~1.3M CU free).
  *
  * Modes:
  * - Default (offline, deterministic for CI): exercises all 6 built-in adapters (including

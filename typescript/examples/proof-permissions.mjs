@@ -85,7 +85,7 @@ const ans = controller.answerRequest({
   forestBasePos: bp,
   imt,
   in1: forest.witnessFor(alice.spendSk, alice.nk, sb.rho, noteAmt, usdcAsset, gpos),
-  // Slot expiry stays within the grant's proof lifetime (300 s, at most 3 slots per second).
+  // Slot expiry stays within the grant's proof lifetime (300 s, at most 5 slots per second).
   expiresAtSlot: snapshot.slot + 900n,
   scopeId: 1,
   nowSec: now,
@@ -140,7 +140,7 @@ const postRevokeAns = controller.answerRequest({
   forestBasePos: bp,
   imt,
   in1: forest.witnessFor(alice.spendSk, alice.nk, sb.rho, noteAmt, usdcAsset, gpos),
-  // Slot expiry stays within the grant's proof lifetime (300 s, at most 3 slots per second).
+  // Slot expiry stays within the grant's proof lifetime (300 s, at most 5 slots per second).
   expiresAtSlot: snapshot.slot + 900n,
   scopeId: 1,
   nowSec: now + 11,

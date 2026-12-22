@@ -5,7 +5,7 @@
  * (ZERO Gateway required, ZERO off-chain indexer, ZERO localStorage):
  *   1. Verified Shielded Vault notes, grouped per-asset balances & incoming Contact Channels
  *   2. Active Spending Cards across assets, custom `inactivitySlots`, and custom `reclaimDest`s within the scanned nonce window (`0..63` by default, paginated via `startCardNonce`)
- *      (fast `< 0.2 ms` precomputed 4-hash ownership matching + batched balances + `< 0.5 ms` instant cold reclaim)
+ *      (matched by hashing seed-derived card ids, balances read in one batch, and the cold reclaim signed without rebuilding a card's signing tree)
  *   3. Deterministic outbound Bearer Claim Links (`audb1…`, claimable & claimed + `nextUnusedIndex`, funded via bearer-key `SelfBackup` memos)
  *   4. Open or expired 2-TX Private DeFi Escrow Tickets (`AUDRTKT1`) matched 100% locally via `gPA` (zero spent nullifiers sent to RPC!)
  *   5. Registered short `aud1…` address (`StealthDir`, verified against this Vault's `ownerPk`)
@@ -70,9 +70,9 @@ import {
   stealthDirPda,
   syncLedgerFromGateway,
   verifyCardReclaimSig,
+  utf8,
 } from "@audren-xyz/sdk";
 
-const utf8 = (s) => new TextEncoder().encode(s);
 const masterSeed = new Uint8Array(32).fill(0x71);
 const alice = AudrenWallet.fromSeed(masterSeed);
 const ownerPubkey = base58Encode(new Uint8Array(32).fill(0x2a)); // deterministic synthetic owner pubkey (offline fixture)

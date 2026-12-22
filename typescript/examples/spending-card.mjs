@@ -48,7 +48,7 @@ const { instruction: initIx, cardAddress } = ixInitSpendingCard({
 });
 assert.equal(cardAddress, cPda);
 
-// 1-TX Everyday $5 Coffee Tap (tweaked-SHA-256 WOTS+, 1,024 taps/card)
+// 1-TX Everyday 0.005 SOL Coffee Tap (tweaked-SHA-256 WOTS+, 1,024 taps/card)
 let persistedNext = 0;
 const { leafIdx, proof } = await card.signTapPersisted({
   cardPda: cPda,

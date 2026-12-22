@@ -21,9 +21,9 @@ import {
   digestToBytes,
   scanLedgerWithFvk,
   sealSelfBackupRandom,
+  utf8,
 } from "@audren-xyz/sdk";
 
-const utf8 = (s) => new TextEncoder().encode(s);
 const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x52));
 const solAsset = deriveAssetId(new Uint8Array(32));
 const usdcAsset = deriveAssetId(USDC_MINT);

@@ -1,13 +1,13 @@
 # Audren Four-Language Examples (`PROTOCOL_VERSION = 1`)
 
-Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.22.1`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — starting with a **zero-SDK, zero-Gateway** raw Solana integration built directly from the published Codama & Anchor IDLs.
+Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.23.0`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — starting with a **zero-SDK, zero-Gateway** raw Solana integration built directly from the published Codama & Anchor IDLs.
 
 > **Prerequisites:** Clone [`audren-xyz/audren`](https://github.com/audren-xyz/audren) as a sibling directory (`../audren`) and build the local SDK and FFI crates (matching `.github/workflows/ci.yml`):
 > ```bash
-> (cd ../audren/packages/sdk && CI=1 npx --yes pnpm@10 install --frozen-lockfile && pnpm build)
+> (cd ../audren/packages/sdk && CI=1 npx --yes pnpm@10 install --frozen-lockfile && CI=1 npx --yes pnpm@10 build)
 > (cd ../audren && cargo build -p audren-ffi --release) # required for Swift & Kotlin examples
 > ```
-> TypeScript applications outside this repo can also install `@audren-xyz/sdk@1.22.1` directly from npm.
+> TypeScript applications outside this repo can also install `@audren-xyz/sdk@1.23.0` directly from npm.
 
 ## Execution Scope at a Glance
 
@@ -25,7 +25,7 @@ cd typescript && CI=1 npx --yes pnpm@10 install && CI=1 npx --yes pnpm@10 test
 |---|---|---|
 | `raw-zero-sdk.mjs` | Offline Wire / IDL | **Zero-SDK, zero-Gateway** raw Solana encoding, state parsing, `LeafPage` auditor check, & raw SHA-256 Card/ClaimLink/DefiTicket recovery directly from `audren.anchor.json` & `audren.codama.json` (`22` instructions) |
 | `quickstart.mjs` | Offline Real WASM Proof | Local browser/Node WASM `SmallWood+GKR` spend proof generation and verification |
-| `portfolio-recovery.mjs` | Offline Seed Recovery | **One-call `recoverWalletPortfolio`** recovering Vault balances, all active Spending Cards (`< 0.2 ms` 4-hash match + `< 0.5 ms` cold reclaim), Claim Links, expired DeFi escrows, short `aud1…` address, & optional Gateway ledger pages (leaf and nullifier pages verified against roots from your RPC) |
+| `portfolio-recovery.mjs` | Offline Seed Recovery | **One-call `recoverWalletPortfolio`** recovering Vault balances, active Spending Cards (found and reclaimed without rebuilding their signing trees), Claim Links, expired DeFi escrows, short `aud1…` address, & optional Gateway ledger pages (leaf and nullifier pages verified against roots from your RPC) |
 | `spending-card.mjs` | Offline Local Crypto | Single-transaction Everyday Spending Card (`WOTS+`) signing, verification, and `576 B` cold-seed reclaim |
 | `bearer-notes.mjs` | Offline Local Crypto | Shareable Bearer Claim Links (`audb1…`) creation, parsing, and fragment encoding |
 | `custom-escrow-cpi.mjs` | Offline Wire / Context | Protocol-neutral arbitrary Solana program composition: **Direct Escrow CPI** (readonly authority + `checkDefiSettlementTxFit`) + **Seed-Derived 2-Step Disposable Signer** (`#[account(mut)] pub signer`) |

@@ -5,7 +5,7 @@
  * Solana lending or yield protocol plugs into Audren with zero protocol lock-in:
  * 1. **Kamino Lending (`KLend2g…`) — Direct Escrow CPI (`0x0D OpenDefiEscrow` -> `0x0E SettleDefiEscrow`):**
  *    `depositReserveLiquidity` and `redeemReserveCollateral` take a readonly `owner` signer,
- *    so Audren's readonly `escrow_auth` PDA invokes `KLend` directly with ~1.33M CU free
+ *    so Audren's readonly `escrow_auth` PDA invokes `KLend` directly with ~1.3M CU free
  *    (prepending permissionless `buildRefreshReserveInstruction` in TX 2 right before `ixSettleDefiEscrow`)
  *    and shields the resulting cToken / underlying asset back into your Private Vault.
  * 2. **Kamino Vaults (`KvauGM…`) — Seed-Derived 2-Step Disposable Signer Planning Metadata:**

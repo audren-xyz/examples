@@ -34,7 +34,7 @@ fn main() {
     );
     let (card_addr, _) = card_pda(&pid, &card.card_id, &cfg_hash);
 
-    // 2. 1-TX Everyday Payment ($5 coffee tap). `sign_card_tap` derives the signing randomness from
+    // 2. 1-TX Everyday Payment (0.005 SOL coffee tap). `sign_card_tap` derives the signing randomness from
     //    the card seed and the message, and stores the next tap index BEFORE releasing any signature
     //    byte: a retry of the same payment is byte-identical, a different payment needs a new leaf.
     let merchant = [0x22u8; 32];
@@ -98,7 +98,7 @@ fn main() {
     assert_eq!(parsed_card.next_tap, tap_index + 1);
     let matched = alice
         .match_card_account(&parsed_card, "mainnet-beta", 16, None)
-        .expect("fast 4-hash card ownership match");
+        .expect("the seed owns this card");
     assert_eq!(matched.display_card_nonce, 0);
     let fast_sig = sign_card_cold_reclaim_fast(
         &matched.recovery_seed,
