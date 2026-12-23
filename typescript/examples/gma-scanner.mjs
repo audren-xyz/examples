@@ -48,7 +48,7 @@ for (let i = 0; i < entries.length; i++) {
   const gpos = forest.append(e.cm);
   lp.set(digestToBytes(e.cm), LEAF_PAGE_HDR + i * 32);
   const off = COMPACT_MEMO_HDR + i * COMPACT_MEMO_ENTRY;
-  mp[off] = 1;
+  mp[off] = 0;
   mdv.setUint32(off + 1, gpos, true);
   mp[off + 5] = MEMO_FLAG.DEPOSIT_SB;
   mp.set(e.viewTag, off + 6);

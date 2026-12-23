@@ -10,8 +10,11 @@
  *   4. Open or expired 2-TX Private DeFi Escrow Tickets (`AUDRTKT1`) matched 100% locally via `gPA` (zero spent nullifiers sent to RPC!)
  *   5. Registered short `aud1…` address (`StealthDir`, verified against this Vault's `ownerPk`)
  *
- * Also demonstrates optional Gateway page loading (`syncLedgerFromGateway(..., { rpc })`). Leaf and nullifier pages are
- * verified against the roots your own RPC returns; memo and mail pages are checked for structure and completeness only.
+ * Also demonstrates optional Gateway page loading (`syncLedgerFromGateway(..., { rpc })`). Leaf pages are verified
+ * against the `MaspPool` roots, nullifier pages against touched `ImtShard` roots, and authenticated memo/mail history
+ * prefixes against the `PoolConfig` rolling SHA-256 chain heads returned by your own RPC; mutable active pages and
+ * uncovered records are fetched from your RPC and checked for structure and completeness. Gateway-only reads without
+ * independent RPC anchors are self-consistency checks only.
  */
 import assert from "node:assert/strict";
 import {
@@ -119,7 +122,7 @@ const memoRows = [
 mdv.setUint16(16, memoRows.length, true);
 memoRows.forEach((m, i) => {
   const off = COMPACT_MEMO_HDR + i * COMPACT_MEMO_ENTRY;
-  mp[off] = 1;
+  mp[off] = 0;
   mdv.setUint32(off + 1, m.pos, true);
   mp[off + 5] = m.flags;
   mp.set(m.vt, off + 6);

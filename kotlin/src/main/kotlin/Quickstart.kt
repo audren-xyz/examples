@@ -2,11 +2,19 @@ import xyz.audren.sdk.*
 
 /**
  * What a wallet does with a failed ledger read. The exception type names the cause; read again only
- * when the MaspPool bytes changed since they were read (a deposit or spend landed mid-read), at most
- * 4 attempts in total. Unchanged bytes mean the same read cannot succeed.
+ * when either the MaspPool or PoolConfig bytes changed since they were read (a deposit, spend, or
+ * history catch-up landed mid-read), at most 4 attempts in total. When neither changed, the same
+ * read cannot succeed.
  */
-fun shouldReadAgain(error: AudrenFfiException, poolAtRead: ByteArray, poolNow: ByteArray, attempt: Int): Boolean {
-    if (attempt >= 4 || poolNow.contentEquals(poolAtRead)) return false
+fun shouldReadAgain(
+    error: AudrenFfiException,
+    poolAtRead: ByteArray,
+    poolNow: ByteArray,
+    cfgAtRead: ByteArray,
+    cfgNow: ByteArray,
+    attempt: Int,
+): Boolean {
+    if (attempt >= 4 || (poolNow.contentEquals(poolAtRead) && cfgNow.contentEquals(cfgAtRead))) return false
     return error is AudrenFfiException.InconsistentSnapshot ||
         error is AudrenFfiException.StaleSnapshot ||
         error is AudrenFfiException.MalformedAccount
@@ -119,9 +127,10 @@ fun main() {
         audrenPlanLedgerFetch(ByteArray(0), ByteArray(0))
         error("an empty account is not a MaspPool")
     } catch (e: AudrenFfiException.MalformedAccount) {
-        check(!shouldReadAgain(e, ByteArray(0), ByteArray(0), 1))
-        check(shouldReadAgain(e, ByteArray(0), byteArrayOf(1), 1))
-        check(!shouldReadAgain(e, ByteArray(0), byteArrayOf(1), 4))
+        check(!shouldReadAgain(e, ByteArray(0), ByteArray(0), ByteArray(0), ByteArray(0), 1))
+        check(shouldReadAgain(e, ByteArray(0), byteArrayOf(1), ByteArray(0), ByteArray(0), 1))
+        check(shouldReadAgain(e, ByteArray(0), ByteArray(0), ByteArray(0), byteArrayOf(1), 1))
+        check(!shouldReadAgain(e, ByteArray(0), byteArrayOf(1), ByteArray(0), ByteArray(0), 4))
     }
 
     // Relying party (Mode 3): state your own terms; a grant that differs is refused before any proof is read.

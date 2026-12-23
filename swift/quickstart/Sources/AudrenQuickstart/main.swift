@@ -125,12 +125,20 @@ let acceptedAsDevnet = try audrenVerifyTxViewKeyLeafPage(
 )
 assert(!acceptedAsDevnet)
 
-// Wallet sync: a failed ledger read names its cause by error case. Read again only when the MaspPool
-// bytes changed since they were read (a deposit or spend landed mid-read), at most 4 attempts in total;
-// unchanged bytes mean the same read cannot succeed. After a successful `audrenGmaRecoverWallet`,
-// store `result.floors` per (cluster, program, epoch) and pass it back as `FfiLedgerAccounts.floors`.
-func shouldReadAgain(_ error: Error, poolAtRead: Data, poolNow: Data, attempt: Int) -> Bool {
-    guard attempt < 4, poolNow != poolAtRead else { return false }
+// Wallet sync: a failed ledger read names its cause by error case. Read again only when either MaspPool
+// or PoolConfig bytes changed since they were read (a deposit, spend, or history catch-up landed mid-read),
+// at most 4 attempts in total; when neither changed, the same read cannot succeed. After a successful
+// `audrenGmaRecoverWallet`, store `result.floors` per (cluster, program, epoch) and pass it back as
+// `FfiLedgerAccounts.floors`.
+func shouldReadAgain(
+    _ error: Error,
+    poolAtRead: Data,
+    poolNow: Data,
+    cfgAtRead: Data,
+    cfgNow: Data,
+    attempt: Int
+) -> Bool {
+    guard attempt < 4, (poolNow != poolAtRead || cfgNow != cfgAtRead) else { return false }
     switch error {
     case AudrenFfiError.InconsistentSnapshot, AudrenFfiError.StaleSnapshot, AudrenFfiError.MalformedAccount:
         return true
@@ -143,9 +151,10 @@ do {
     assertionFailure("an empty account is not a MaspPool")
 } catch let error as AudrenFfiError {
     guard case .MalformedAccount = error else { fatalError("expected MalformedAccount, got \(error)") }
-    assert(!shouldReadAgain(error, poolAtRead: Data(), poolNow: Data(), attempt: 1))
-    assert(shouldReadAgain(error, poolAtRead: Data(), poolNow: Data([1]), attempt: 1))
-    assert(!shouldReadAgain(error, poolAtRead: Data(), poolNow: Data([1]), attempt: 4))
+    assert(!shouldReadAgain(error, poolAtRead: Data(), poolNow: Data(), cfgAtRead: Data(), cfgNow: Data(), attempt: 1))
+    assert(shouldReadAgain(error, poolAtRead: Data(), poolNow: Data([1]), cfgAtRead: Data(), cfgNow: Data(), attempt: 1))
+    assert(shouldReadAgain(error, poolAtRead: Data(), poolNow: Data(), cfgAtRead: Data(), cfgNow: Data([1]), attempt: 1))
+    assert(!shouldReadAgain(error, poolAtRead: Data(), poolNow: Data([1]), cfgAtRead: Data(), cfgNow: Data(), attempt: 4))
 }
 
 // Relying party (Mode 3): state your own terms; a grant that differs is refused before any proof is read.
