@@ -42,7 +42,6 @@ dependencies = [
  "audren-client",
  "audren-core",
  "audren-prover",
- "audren-stark-core",
  "solana-address",
 ]
 
