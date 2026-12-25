@@ -1,6 +1,6 @@
 # `audren-xyz/examples` — Agent Handbook
 
-Runnable four-language parity examples for **Audren** (`v1.1.0`, `PROTOCOL_VERSION = 1`, `AUDReapbi3T33idXqbFxdYTPrZ2sgoVq2RvZ9R5Gk4Nt`).
+Runnable four-language parity examples for **Audren** (`v1.2.0`, `PROTOCOL_VERSION = 1`, `AUDReapbi3T33idXqbFxdYTPrZ2sgoVq2RvZ9R5Gk4Nt`).
 
 ## Verification Gate
 
