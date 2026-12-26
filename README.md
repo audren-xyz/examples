@@ -1,13 +1,13 @@
 # Audren Four-Language Examples (`PROTOCOL_VERSION = 1`)
 
-Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.24.2`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — starting with a **zero-SDK, zero-Gateway** raw Solana integration built directly from the published Codama & Anchor IDLs.
+Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.25.0`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — starting with a **zero-SDK, zero-Gateway** raw Solana integration built directly from the published Codama & Anchor IDLs.
 
 > **Prerequisites:** Clone [`audren-xyz/audren`](https://github.com/audren-xyz/audren) as a sibling directory (`../audren`) and build the local SDK and FFI crates (matching `.github/workflows/ci.yml`):
 > ```bash
 > (cd ../audren/packages/sdk && CI=1 npx --yes pnpm@10 install --frozen-lockfile && CI=1 npx --yes pnpm@10 build)
 > (cd ../audren && cargo build -p audren-ffi --release) # required for Swift & Kotlin examples
 > ```
-> TypeScript applications outside this repo can also install `@audren-xyz/sdk@1.24.2` directly from npm.
+> TypeScript applications outside this repo can also install `@audren-xyz/sdk@1.25.0` directly from npm.
 
 ## Execution Scope at a Glance
 

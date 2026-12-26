@@ -20,7 +20,7 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
 name = "audren-client"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "audren-core",
  "audren-prover",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "audren-core"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "audren-examples"
@@ -47,7 +47,7 @@ dependencies = [
 
 [[package]]
 name = "audren-prover"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "audren-core",
  "audren-stark-core",
@@ -57,7 +57,7 @@ dependencies = [
 
 [[package]]
 name = "audren-stark-core"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "audren-core",
  "chacha20poly1305",
