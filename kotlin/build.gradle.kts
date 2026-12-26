@@ -8,7 +8,7 @@ repositories {
 }
 
 dependencies {
-    implementation("xyz.audren:audren-sdk-kotlin:1.1.0")
+    implementation("xyz.audren:audren-sdk-kotlin:1.2.0")
 }
 
 kotlin {

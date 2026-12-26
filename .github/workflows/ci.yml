@@ -44,7 +44,7 @@ jobs:
           for b in quickstart shielded_transfer spending_card institutional_audit custom_escrow_cpi; do
             cargo run --release --bin "$b"
           done
-      - name: Run all 16 TypeScript examples (incl. zero-SDK raw Solana, Multi-Aggregator Swap, Kamino, Jupiter Lend, Portfolio Recovery, Token-2022 & Seed-Recoverable Channels)
+      - name: Run all 17 TypeScript examples (incl. zero-SDK raw Solana, v1.2.0 CardSwap RE_SHIELD & DEFI_DST, Multi-Aggregator Swap, Kamino, Jupiter Lend, Portfolio Recovery, Token-2022 & Seed-Recoverable Channels)
         run: |
           cd examples/typescript
           CI=1 pnpm install && pnpm test
