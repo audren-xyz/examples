@@ -11,11 +11,11 @@ Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.25
 
 ## Execution Scope at a Glance
 
-All **23** examples in this repository run **offline with reproducible assertions** (zero RPC keys, zero Gateway dependency, zero real funds required) so CI and local developers can verify real proof generation, wire encoding, PDA derivation, and recovery formats without live cluster state. `private-swap.mjs` and `jupiter-lend-private-defi.mjs` also support `--live` for live Mainnet quotes and instruction fetches (zero real funds spent). For **full on-chain execution**, see:
+All **24** examples in this repository run **offline with reproducible assertions** (zero RPC keys, zero Gateway dependency, zero real funds required) so CI and local developers can verify real proof generation, wire encoding, PDA derivation, and recovery formats without live cluster state. `private-swap.mjs` and `jupiter-lend-private-defi.mjs` also support `--live` for live Mainnet quotes and instruction fetches (zero real funds spent). For **full on-chain execution**, see:
 - **Simulated On-Chain (LiteSVM, full sBPFv3 program + mock router/hook/CPI):** `../audren/crates/audren-client/tests/litesvm_e2e.rs` and `../audren/crates/audren-ffi/tests/cross_sdk_litesvm.rs`
 - **Live Devnet & Mainnet E2E (real Solana RPC + Gateway):** `../audren/scripts/live-cluster-e2e.mjs` and [`audren-xyz/gateway`](https://github.com/audren-xyz/gateway)
 
-## 1. TypeScript (`16` Runnable Scripts)
+## 1. TypeScript (`17` Runnable Scripts)
 
 ```bash
 cd typescript && CI=1 npx --yes pnpm@10 install && CI=1 npx --yes pnpm@10 test
@@ -27,6 +27,7 @@ cd typescript && CI=1 npx --yes pnpm@10 install && CI=1 npx --yes pnpm@10 test
 | `quickstart.mjs` | Offline Real WASM Proof | Local browser/Node WASM `SmallWood+GKR` spend proof generation and verification |
 | `portfolio-recovery.mjs` | Offline Seed Recovery | **One-call `recoverWalletPortfolio`** recovering Vault balances, active Spending Cards (found and reclaimed without rebuilding their signing trees), Claim Links, expired DeFi escrows, short `aud1…` address, & optional Gateway ledger pages (leaf and nullifier pages verified against roots from your RPC and covered memo/mail history prefixes verified against rolling SHA-256 heads in `PoolConfig`) |
 | `spending-card.mjs` | Offline Local Crypto | Single-transaction Everyday Spending Card (`WOTS+`) signing, verification, and `576 B` cold-seed reclaim |
+| `v12-card-swap-and-defi-dst.mjs` | Offline Wire / Crypto | Audren `v1.2.0` 1-TX inbound `0x03 DepositMasp` (`DEP_FLAG_HAS_DEFI_DST = 0x04`) + cold-seed `MEMO_FLAG_DEFI_DST` recovery and `0x12 CardSwap` (`CARD_FLAGS.RE_SHIELD = 0x04`) atomic swap re-shielding |
 | `bearer-notes.mjs` | Offline Local Crypto | Shareable Bearer Claim Links (`audb1…`) creation, parsing, and fragment encoding |
 | `custom-escrow-cpi.mjs` | Offline Wire / Context | Protocol-neutral arbitrary Solana program composition: **Direct Escrow CPI** (readonly authority + `checkDefiSettlementTxFit`) + **Seed-Derived 2-Step Disposable Signer** (`#[account(mut)] pub signer`) |
 | `private-swap.mjs` | Offline + `--live` | Multi-aggregator `AudrenSwapRouter` covering **Jupiter**, **bloXroute (Blox)**, **Titan**, **DFlow**, **OKX** (WebCrypto HMAC-SHA256), **Bedrock**, `'auto'` ranked fallback, `checkDefiSettlementTxFit`, & custom adapters |
