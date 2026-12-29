@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+  ASSET_KIND,
   AudrenWallet,
   DEFAULT_PROGRAM_ID,
   ImtClient,
@@ -40,6 +41,10 @@ const snapshot = {
   forestHash: computeForestSnapshotHash(roots, bp),
   imtShards: [{ shardId: shard1, nextIdx: imt.shards[shard1].nextIdx(), root: imt.shards[shard1].root() }],
 };
+
+// The token's on-chain vault, because an asset id is too short to identify a mint. With an RPC:
+// `await readAssetVaults(rpc, { mints: [USDC_MINT] })`.
+const assetVaults = [{ epoch: 0, assetId: usdcAsset, assetKind: ASSET_KIND.SPL_TOKEN, mintKey: USDC_MINT }];
 
 const now = 1_780_000_000;
 const controller = new WalletPermissionController();
@@ -101,6 +106,7 @@ const ok = verifier.verifyPresentation({
   expectedRecipient: "Institutional Desk",
   expectedPurpose: "Trading eligibility",
   trustedSnapshot: snapshot, latestSlot: snapshot.slot,
+  assetVaults,
   nowSec: now + 5,
 });
 assert.equal(ok.ok, true);
@@ -113,6 +119,7 @@ const replay = verifier.verifyPresentation({
   expectedRecipient: "Institutional Desk",
   expectedPurpose: "Trading eligibility",
   trustedSnapshot: snapshot, latestSlot: snapshot.slot,
+  assetVaults,
   nowSec: now + 6,
 });
 assert.equal(replay.ok, false);
@@ -125,6 +132,7 @@ const wrongRecip = verifier.verifyPresentation({
   expectedRecipient: "Other Desk",
   expectedPurpose: "Trading eligibility",
   trustedSnapshot: snapshot, latestSlot: snapshot.slot,
+  assetVaults,
   nowSec: now + 5,
 });
 assert.equal(wrongRecip.ok, false);

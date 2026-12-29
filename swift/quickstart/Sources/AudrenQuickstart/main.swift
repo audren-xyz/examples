@@ -116,12 +116,16 @@ leafPage.replaceSubrange(64..<96, with: decTx.commitment)
 // The verifier names the program and cluster it read the page from (nil = canonical program, mainnet-beta).
 // One page is as trustworthy as the RPC endpoint that served it; `audrenVerifySelectiveDisclosureBundle`
 // authenticates every LeafPage against the MaspPool roots.
+// A note stores a 62-bit asset id, not the mint: the pool's AssetVault account for that id names the token.
+var assetVault = Data(repeating: 0, count: 288)
+assetVault.replaceSubrange(0..<8, with: Data("AUDRVLT1".utf8))
+assetVault.replaceSubrange(12..<20, with: nativeAsset)
 let txLeafOk = try audrenVerifyTxViewKeyLeafPage(
-    encoded: txViewKey, leafPageData: leafPage, expectedProgramId: nil, expectedCluster: nil
+    encoded: txViewKey, leafPageData: leafPage, assetVaultData: assetVault, expectedProgramId: nil, expectedCluster: nil
 )
 assert(txLeafOk)
 let acceptedAsDevnet = try audrenVerifyTxViewKeyLeafPage(
-    encoded: txViewKey, leafPageData: leafPage, expectedProgramId: nil, expectedCluster: "devnet"
+    encoded: txViewKey, leafPageData: leafPage, assetVaultData: assetVault, expectedProgramId: nil, expectedCluster: "devnet"
 )
 assert(!acceptedAsDevnet)
 
@@ -183,9 +187,10 @@ let fromWallet = FfiMode3Presentation(
         imtShard2: nil, imtNextIdx2: nil, imtWitness2: nil, threshold: 0, assetId: Data(), challenge: Data()
     )
 )
+// When a verdict is ok, store all its `useKeys` in one transaction under a unique key BEFORE granting anything.
 let verdict = try audrenVerifyMode3Presentation(
     expectations: desk, grant: devnetGrant, issuedTerms: issued, presentation: fromWallet,
-    poolData: Data(), imtShards: [], scopeId: nil, nowSec: 1, currentSlot: 1
+    poolData: Data(), imtShards: [], assetVaultData: assetVault, scopeId: nil, nowSec: 1, currentSlot: 1
 )
 assert(!verdict.ok && verdict.code == "ClusterMismatch")
 

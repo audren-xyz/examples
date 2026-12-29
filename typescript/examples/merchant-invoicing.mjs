@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  ASSET_KIND,
   AudrenWallet,
   USDC_MINT,
   createPaymentReceipt,
@@ -40,8 +41,12 @@ const receipt = createPaymentReceipt({
   invRef,
 });
 assert.ok(receipt.invRefHex, "receipt carries invRefHex metadata");
-assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: digestToBytes(expectedCm) }).ok, true);
-assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: new Uint8Array(32) }).ok, false);
+// The token's on-chain vault, because an asset id is too short to identify a mint. With an RPC:
+// `await readAssetVaults(rpc, { mints: [USDC_MINT] })`, or let `verifyAudrenDisclosure` read everything.
+const assetVaults = [{ epoch: 0, assetId: usdcAsset, assetKind: ASSET_KIND.SPL_TOKEN, mintKey: USDC_MINT }];
+assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: digestToBytes(expectedCm), assetVaults }).ok, true);
+assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: new Uint8Array(32), assetVaults }).ok, false);
+assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: digestToBytes(expectedCm) }).ok, false);
 console.log(
   `[merchant-invoicing] OK — $49.99 private USDC payment (${sealed.mail1166.length} B X-Wing mail, invRef="${decodeInvRefUtf8(opened.note.invRef)}" via audivk1) + verifiable Mode 1 receipt`,
 );

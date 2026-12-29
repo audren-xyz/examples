@@ -117,8 +117,12 @@ fun main() {
     // The verifier names the program and cluster it read the page from (null = canonical program, mainnet-beta).
     // One page is as trustworthy as the RPC endpoint that served it; `audrenVerifySelectiveDisclosureBundle`
     // authenticates every LeafPage against the MaspPool roots.
-    check(audrenVerifyTxViewKeyLeafPage(txViewKey, leafPage, null, null))
-    check(!audrenVerifyTxViewKeyLeafPage(txViewKey, leafPage, null, "devnet"))
+    // A note stores a 62-bit asset id, not the mint: the pool's AssetVault account for that id names the token.
+    val assetVault = ByteArray(288)
+    "AUDRVLT1".toByteArray(Charsets.UTF_8).copyInto(assetVault, 0)
+    nativeAsset.copyInto(assetVault, 12)
+    check(audrenVerifyTxViewKeyLeafPage(txViewKey, leafPage, assetVault, null, null))
+    check(!audrenVerifyTxViewKeyLeafPage(txViewKey, leafPage, assetVault, null, "devnet"))
 
     // Wallet sync: a failed ledger read names its cause by exception type (see `shouldReadAgain`).
     // After a successful `audrenGmaRecoverWallet`, store `result.floors` per (cluster, program, epoch)
@@ -158,7 +162,8 @@ fun main() {
             threshold = 0uL, assetId = ByteArray(0), challenge = ByteArray(0),
         ),
     )
-    val verdict = audrenVerifyMode3Presentation(desk, devnetGrant, issued, fromWallet, ByteArray(0), emptyList(), null, 1uL, 1uL)
+    // When a verdict is ok, store all its `useKeys` in one transaction under a unique key BEFORE granting anything.
+    val verdict = audrenVerifyMode3Presentation(desk, devnetGrant, issued, fromWallet, ByteArray(0), emptyList(), assetVault, null, 1uL, 1uL)
     check(!verdict.ok && verdict.code == "ClusterMismatch")
 
     println("[kotlin quickstart] OK — fullAddr=${wallet.fullAddress.take(24)}... fvk=${wallet.fvkBech32.take(14)}... txViewKey=${txViewKey.take(16)}... maspPool=${poolPda.address} card=${card.cardPda} reclaimSig=${reclaimSig.size} B claimLinkLen=${link0.link.length} ticket=${ownTickets[0].ticketPda} tapSig=${tapSig.size} B mode3=${verdict.code ?: "ok"}")

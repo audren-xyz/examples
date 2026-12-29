@@ -4,12 +4,16 @@ import { fileURLToPath } from "node:url";
 import {
   AudrenWallet,
   DEFAULT_PROGRAM_ID,
+  ASSET_KIND,
+  ASSET_VAULT_SIZE,
   ImtClient,
   LEAF_PAGE_HDR,
   LEAF_PAGE_SIZE,
   MAGIC,
   RedundantForestClient,
   USDC_MINT,
+  assetIdToBytes,
+  assetVaultPda,
   computeForestSnapshotHash,
   createPaymentReceipt,
   createSelectiveDisclosureBundle,
@@ -20,6 +24,8 @@ import {
   generateMode3ThresholdProof,
   hashNullifier,
   leafPagePda,
+  pubkeyBytes,
+  readAssetVaults,
   sealSelfBackupRandom,
   sha256Slices,
   utf8,
@@ -52,8 +58,28 @@ const receipt = createPaymentReceipt({
   mint: USDC_MINT,
   invRef: "INV-Q4-01",
 });
-assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: digestToBytes(sb.cm) }).ok, true);
-assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: new Uint8Array(32) }).ok, false);
+
+// A synthetic USDC AssetVault stands in for the chain. `vaultRpc` can be any Solana RPC client in a real app.
+// The check needs it because an asset id is too short to identify a token: the vault stores the full mint.
+const usdcVault = new Uint8Array(ASSET_VAULT_SIZE);
+usdcVault.set(utf8(MAGIC.VAULT), 0);
+usdcVault.set(assetIdToBytes(usdcAsset), 12);
+usdcVault.set([ASSET_KIND.SPL_TOKEN, 6], 20);
+usdcVault.set(pubkeyBytes(USDC_MINT), 32);
+const usdcVaultAddr = assetVaultPda(DEFAULT_PROGRAM_ID, 0, usdcAsset).address;
+const vaultRpc = {
+  async getAccountInfo(addr) {
+    return addr === usdcVaultAddr ? { data: usdcVault, owner: DEFAULT_PROGRAM_ID, lamports: 1n } : null;
+  },
+};
+const assetVaults = await readAssetVaults(vaultRpc, { mints: [USDC_MINT] });
+
+const onChainLeafCm = digestToBytes(sb.cm);
+assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm, assetVaults }).ok, true);
+assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: new Uint8Array(32), assetVaults }).ok, false);
+// A vault that holds another mint under the same asset id: this is not USDC, so the receipt is refused.
+const lookAlike = assetVaults.map((vault) => ({ ...vault, mintKey: DEFAULT_PROGRAM_ID }));
+assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm, assetVaults: lookAlike }).ok, false);
 
 // Scoped Single-TX View Key (`audtx1…`) + One-Front-Door `verifyAudrenDisclosure` (direct LeafPage RPC reads, ZERO Gateway!)
 const txViewKey = encodeTxViewKey(receipt);
@@ -73,14 +99,14 @@ const receipt2 = createPaymentReceipt({
 });
 const auditLedger = { epoch: 0, leaves: [sb.cm, sb2.cm], memos: [], mails: [] };
 const bundle = createSelectiveDisclosureBundle({ label: "Vendor Invoices Q4", receipts: [receipt, receipt2] });
-const bundleCheck = verifySelectiveDisclosureBundle(bundle, { ledger: auditLedger });
+const bundleCheck = verifySelectiveDisclosureBundle(bundle, { ledger: auditLedger, assetVaults });
 assert.equal(bundleCheck.ok, true);
 assert.equal(bundleCheck.verifiedCount, 2);
 assert.equal(bundleCheck.totalsByMint[USDC_MINT], 200_000_000_000n);
 assert.equal(
   verifySelectiveDisclosureBundle(
     createSelectiveDisclosureBundle({ label: "Dup", receipts: [receipt, receipt] }),
-    { ledger: auditLedger },
+    { ledger: auditLedger, assetVaults },
   ).ok,
   false,
 );
@@ -95,10 +121,10 @@ const leafPage0Addr = leafPagePda(DEFAULT_PROGRAM_ID, 0, 0).address;
 const mockRpc = {
   async getAccountInfo(addr) {
     if (addr === leafPage0Addr) return { data: leafPage0, owner: DEFAULT_PROGRAM_ID, lamports: 1n };
-    return null;
+    return vaultRpc.getAccountInfo(addr);
   },
   async getMultipleAccountsRich(addrs) {
-    return addrs.map((a) => (a === leafPage0Addr ? { data: leafPage0, owner: DEFAULT_PROGRAM_ID, lamports: 1n } : null));
+    return Promise.all(addrs.map((addr) => mockRpc.getAccountInfo(addr)));
   },
 };
 const verifiedSingle = await verifyAudrenDisclosure(
@@ -151,7 +177,7 @@ const verifierTerms = {
   challenge: sha256Slices(new TextEncoder().encode("holdings-challenge-1")),
 };
 const verifyAgainst = (snap, currentSlot, expected) =>
-  verifyMode3ThresholdProof({ prover, proof, forestRoots: roots, forestBasePos: bp, snapshot: snap, currentSlot, expected });
+  verifyMode3ThresholdProof({ prover, proof, forestRoots: roots, forestBasePos: bp, snapshot: snap, assetVaults, currentSlot, expected });
 assert.equal(verifyAgainst(snapshot, 100n, verifierTerms).ok, true);
 // Proof made for another verifier, answering another challenge, or below the required amount: rejected.
 assert.equal(verifyAgainst(snapshot, 100n, { ...verifierTerms, verifierId: sha256Slices(new TextEncoder().encode("other.example")) }).ok, false);

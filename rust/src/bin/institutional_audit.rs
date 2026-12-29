@@ -5,9 +5,9 @@ use audren_client::disclosure::{
     DEFAULT_PERMISSION_SCOPE_ID,
 };
 use audren_client::pda::masp_pool_pda;
-use audren_client::trees::compute_forest_snapshot_hash;
+use audren_client::trees::{compute_forest_snapshot_hash, ParsedAssetVault};
 use audren_client::AudrenWallet;
-use audren_core::{DEFAULT_PROGRAM_ID, LEAF_PAGE_HDR, LEAF_PAGE_SIZE, MAGIC_LEAF};
+use audren_core::{DEFAULT_PROGRAM_ID, LEAF_PAGE_HDR, LEAF_PAGE_SIZE, MAGIC_LEAF, MAGIC_VAULT};
 use audren_prover::{
     derive_asset_id, digest_to_bytes, hash_nullifier, sha256_slices, HostSha256, ImtClient,
     RedundantForestClient,
@@ -35,12 +35,19 @@ fn main() {
     // `is_preimage_consistent` says the receipt is well formed, `verify_on_chain` says the note exists.
     // In production the leaf comes from `trees::verify_leaf_pages`, which authenticates every
     // LeafPage against the MaspPool roots.
+    // A note stores a 62-bit asset id, not the mint: the pool's AssetVault for that id names the token.
+    // In production, read it at `pda::asset_vault_pda` and check that the Audren program owns it.
+    let mut vault_account = vec![0u8; 288];
+    vault_account[0..8].copy_from_slice(&MAGIC_VAULT);
+    vault_account[12..16].copy_from_slice(&asset[0].0.to_le_bytes());
+    vault_account[16..20].copy_from_slice(&asset[1].0.to_le_bytes());
+    let vaults = [ParsedAssetVault::parse(&vault_account).expect("parse AssetVault")];
     let receipt = PaymentReceipt::build_with_ref(0, gpos, &alice.owner_pk(), &rho, amount, mint, *b"INV-2026-01");
     assert!(receipt.is_preimage_consistent());
-    assert!(receipt.verify_on_chain(&digest_to_bytes(&cm)));
+    assert!(receipt.verify_on_chain(&digest_to_bytes(&cm), &vaults));
     // The same note claimed at 100x its amount: perfectly self-consistent, and not on the chain.
     let inflated = PaymentReceipt::build(0, gpos, &alice.owner_pk(), &rho, amount * 100, mint);
-    assert!(inflated.is_preimage_consistent() && !inflated.verify_on_chain(&digest_to_bytes(&cm)));
+    assert!(inflated.is_preimage_consistent() && !inflated.verify_on_chain(&digest_to_bytes(&cm), &vaults));
     let tx_view_key = receipt
         .encode_tx_view_key("mainnet-beta", &DEFAULT_PROGRAM_ID, None)
         .expect("encode audtx1");
@@ -51,9 +58,9 @@ fn main() {
     leaf_page[0..8].copy_from_slice(&MAGIC_LEAF);
     leaf_page[16..18].copy_from_slice(&1u16.to_le_bytes());
     leaf_page[LEAF_PAGE_HDR..LEAF_PAGE_HDR + 32].copy_from_slice(&dec.receipt.commitment);
-    assert!(dec.receipt.verify_against_leaf_page(&leaf_page));
+    assert!(dec.receipt.verify_against_leaf_page(&leaf_page, &vaults));
     leaf_page[LEAF_PAGE_HDR] ^= 1;
-    assert!(!dec.receipt.verify_against_leaf_page(&leaf_page));
+    assert!(!dec.receipt.verify_against_leaf_page(&leaf_page, &vaults));
 
     // Mode 2: Separated Watch-Only FullViewingKey (`audfvk1...`, ZERO spend_sk!) + Merchant IVK (`audivk1...`)
     let view_key = alice.read_only_view_key();
@@ -152,14 +159,17 @@ fn main() {
     // A request the wallet made up itself (its own nonce) is not one the relying party issued.
     let invented = ProofPermissionRequest { request_nonce: [0xcc; 32], ..req.clone() };
     assert_eq!(
-        verifier.verify_presentation(&invented, &proof, &roots, &bp, DEFAULT_PERMISSION_SCOPE_ID, t0 + 1, current_slot, &snapshot),
+        verifier.verify_presentation(&invented, &proof, &roots, &bp, DEFAULT_PERMISSION_SCOPE_ID, t0 + 1, current_slot, &snapshot, &vaults),
         Err(PermissionReject::UnissuedRequest)
     );
-    verifier
-        .verify_presentation(&req, &proof, &roots, &bp, DEFAULT_PERMISSION_SCOPE_ID, t0 + 1, current_slot, &snapshot)
+    let verdict = verifier
+        .verify_presentation(&req, &proof, &roots, &bp, DEFAULT_PERMISSION_SCOPE_ID, t0 + 1, current_slot, &snapshot, &vaults)
         .expect("first presentation MUST pass");
+    // Production: insert all of these in one transaction into a table with a unique key BEFORE granting
+    // anything. A key that is already there means the proof was used, here or on another server.
+    assert_eq!(verdict.use_keys.len(), 3); // this request, this day, use 1 of 30
     assert_eq!(
-        verifier.verify_presentation(&req, &proof, &roots, &bp, DEFAULT_PERMISSION_SCOPE_ID, t0 + 2, current_slot, &snapshot),
+        verifier.verify_presentation(&req, &proof, &roots, &bp, DEFAULT_PERMISSION_SCOPE_ID, t0 + 2, current_slot, &snapshot, &vaults),
         Err(PermissionReject::AlreadyUsed)
     );
 

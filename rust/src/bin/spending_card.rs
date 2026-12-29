@@ -1,6 +1,6 @@
 use audren_client::pda::card_pda;
 use audren_client::trees::ParsedCardAccount;
-use audren_client::{sign_card_cold_reclaim_fast, sign_card_tap, AudrenWallet};
+use audren_client::{sign_card_tap, AudrenWallet};
 use audren_core::{ASSET_NATIVE_SOL, DEFAULT_PROGRAM_ID, WSOL_MINT};
 use audren_prover::{
     compute_card_config_hash, sha256_slices, verify_card_reclaim_sig, verify_card_sig,
@@ -75,7 +75,9 @@ fn main() {
     .expect("verify WOTS+ card pay");
 
     // 3. Stateless Deterministic 576 B Cold-Seed Reclaim + Fast 4-Hash Card Discovery (zero WOTS+ tree build!)
-    let reclaim_sig = card.sign_reclaim(HostSha256, card_addr.as_array(), &reclaim_dest);
+    let reclaim_sig = card
+        .sign_reclaim(HostSha256, card_addr.as_array(), &reclaim_dest)
+        .expect("the card's own address and reclaim_dest");
     assert_eq!(reclaim_sig.len(), CARD_RECLAIM_SIG_LEN);
     let parsed_card = ParsedCardAccount {
         card_id: card.card_id,
@@ -100,12 +102,8 @@ fn main() {
         .match_card_account(&parsed_card, "mainnet-beta", 16, None)
         .expect("the seed owns this card");
     assert_eq!(matched.display_card_nonce, 0);
-    let fast_sig = sign_card_cold_reclaim_fast(
-        &matched.recovery_seed,
-        &card.card_id,
-        card_addr.as_array(),
-        &reclaim_dest,
-    );
+    // Signs only for the address this card's own keys and terms produce.
+    let fast_sig = matched.sign_cold_reclaim(&pid);
     assert_eq!(fast_sig, reclaim_sig);
     verify_card_reclaim_sig(
         HostSha256,
