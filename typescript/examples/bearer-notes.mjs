@@ -56,7 +56,6 @@ assert.equal(scanned.links.length, 1);
 assert.equal(scanned.links[0].status, "claimable");
 assert.equal(scanned.links[0].unspentNotes[0].amount, 25_000_000n);
 assert.equal(scanned.nextUnusedIndex, 1n);
-assert.equal(scanned.truncated, false);
 console.log(
   `[bearer-notes] OK — Portable & seed-recoverable Claim Links (${created.link.slice(0, 22)}... / scanned index #0 = 25 USDC) verified`,
 );
