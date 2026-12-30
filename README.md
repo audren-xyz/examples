@@ -1,68 +1,100 @@
-# Audren Four-Language Examples (`PROTOCOL_VERSION = 1`)
+# Audren examples
 
-Runnable reference examples across **Rust**, **TypeScript (`@audren-xyz/sdk@1.26.0`)**, **Swift (`AudrenSDK`)**, and **Kotlin (`xyz.audren.sdk`)** — starting with a **zero-SDK, zero-Gateway** raw Solana integration built directly from the published Codama & Anchor IDLs.
+Small programs that show how to use Audren from **TypeScript, Rust, Swift and Kotlin**. Every one runs offline, needs no keys and no money, and checks its own results, so you can run it first and change it afterwards.
 
-> **Prerequisites:** Clone [`audren-xyz/audren`](https://github.com/audren-xyz/audren) as a sibling directory (`../audren`) and build the local SDK and FFI crates (matching `.github/workflows/ci.yml`):
-> ```bash
-> (cd ../audren/packages/sdk && CI=1 npx --yes pnpm@10 install --frozen-lockfile && CI=1 npx --yes pnpm@10 build)
-> (cd ../audren && cargo build -p audren-ffi --release) # required for Swift & Kotlin examples
-> ```
-> TypeScript applications outside this repo can also install `@audren-xyz/sdk@1.26.0` directly from npm.
+## Run them
 
-## Execution Scope at a Glance
-
-All **24** examples in this repository run **offline with reproducible assertions** (zero RPC keys, zero Gateway dependency, zero real funds required) so CI and local developers can verify real proof generation, wire encoding, PDA derivation, and recovery formats without live cluster state. `private-swap.mjs` and `jupiter-lend-private-defi.mjs` also support `--live` for live Mainnet quotes and instruction fetches (zero real funds spent). For **full on-chain execution**, see:
-- **Simulated On-Chain (LiteSVM, full sBPFv3 program + mock router/hook/CPI):** `../audren/crates/audren-client/tests/litesvm_e2e.rs` and `../audren/crates/audren-ffi/tests/cross_sdk_litesvm.rs`
-- **Live Devnet & Mainnet E2E (real Solana RPC + Gateway):** `../audren/scripts/live-cluster-e2e.mjs` and [`audren-xyz/gateway`](https://github.com/audren-xyz/gateway)
-
-## 1. TypeScript (`17` Runnable Scripts)
+They build against the Audren source, so clone it next to this repository:
 
 ```bash
-cd typescript && CI=1 npx --yes pnpm@10 install && CI=1 npx --yes pnpm@10 test
+git clone https://github.com/audren-xyz/audren
+git clone https://github.com/audren-xyz/examples
+(cd audren/packages/sdk && npx --yes pnpm@10 install --frozen-lockfile && npx --yes pnpm@10 build)  # TypeScript
+(cd audren && cargo build -p audren-ffi --release)                                                   # Swift and Kotlin
 ```
 
-| Script | Mode | Demonstrates |
-|---|---|---|
-| `raw-zero-sdk.mjs` | Offline Wire / IDL | **Zero-SDK, zero-Gateway** raw Solana encoding, state parsing, `LeafPage` auditor check, & raw SHA-256 Card/ClaimLink/DefiTicket recovery directly from `audren.anchor.json` & `audren.codama.json` (`22` instructions) |
-| `quickstart.mjs` | Offline Real WASM Proof | Local browser/Node WASM `SmallWood+GKR` spend proof generation and verification |
-| `portfolio-recovery.mjs` | Offline Seed Recovery | **One-call `recoverWalletPortfolio`** recovering Vault balances, active Spending Cards (found and reclaimed without rebuilding their signing trees), Claim Links, expired DeFi escrows, short `aud1…` address, & optional Gateway ledger pages (leaf and nullifier pages verified against roots from your RPC and covered memo/mail history prefixes verified against rolling SHA-256 heads in `PoolConfig`) |
-| `spending-card.mjs` | Offline Local Crypto | Single-transaction Everyday Spending Card (`WOTS+`) signing, verification, and `576 B` cold-seed reclaim |
-| `v12-card-swap-and-defi-dst.mjs` | Offline Wire / Crypto | Audren `v1.2.0` 1-TX inbound `0x03 DepositMasp` (`DEP_FLAG_HAS_DEFI_DST = 0x04`) + cold-seed `MEMO_FLAG_DEFI_DST` recovery and `0x12 CardSwap` (`CARD_FLAGS.RE_SHIELD = 0x04`) atomic swap re-shielding |
-| `bearer-notes.mjs` | Offline Local Crypto | Shareable Bearer Claim Links (`audb1…`) creation, parsing, and fragment encoding |
-| `custom-escrow-cpi.mjs` | Offline Wire / Context | Protocol-neutral arbitrary Solana program composition: **Direct Escrow CPI** (readonly authority + `checkDefiSettlementTxFit`) + **Seed-Derived 2-Step Disposable Signer** (`#[account(mut)] pub signer`) |
-| `private-swap.mjs` | Offline + `--live` | Multi-aggregator `AudrenSwapRouter` covering **Jupiter**, **bloXroute (Blox)**, **Titan**, **DFlow**, **OKX** (WebCrypto HMAC-SHA256), **Bedrock**, `'auto'` ranked fallback, `checkDefiSettlementTxFit`, & custom adapters |
-| `kamino-private-defi.mjs` | Offline Wire / Context | Optional Kamino Finance example: **KLend** 12-account Direct Escrow CPI (`depositReserveLiquidity`, `redeemReserveCollateral`, `buildRefreshReserveInstruction`) & **KVault** planning metadata (`instructionsBuilt: false`) |
-| `jupiter-lend-private-defi.mjs` | Offline + `--live` | Optional **Jupiter Lend Earn** (`USDC <-> jlUSDC`) instruction planning, strict firewall validation, & seed-derived 2-step sweep (`ixRegisterAssetVault` + exact-balance `0x03 DepositMasp` + `CloseAccount`) |
-| `holdings-proof.mjs` | Offline Real WASM Proof | Scoped Single-TX View Key (`audtx1…`) + Multi-TX Audit Bundle (`verifyAudrenDisclosure`, direct LeafPage RPC check) + Mode 3 Zero-TX Threshold Proof of Holdings (including post-spend rejection) |
-| `proof-permissions.mjs` | Offline Real WASM Proof | 10-mode Zero-TX Proof Permissions (`audren-permission/v2`: recipient/purpose/expiry/single-use/revocation) |
-| `merchant-invoicing.mjs` | Offline Local Crypto | Private merchant payment + encrypted 88-bit `invRef` via watch-only `audivk1…` + verifiable Mode 1 receipt |
-| `gma-scanner.mjs` | Offline Fixture Recovery | Cold-seed & watch-only `audfvk1…` recovery over in-memory ledger page fixtures (mirroring `getMultipleAccounts` format) |
-| `arbitrary-token2022.mjs` | Offline Wire / Math | Permissionless Token-2022 `AssetVault` registration & 1-hop transfer-fee accounting |
-| `pq-txv2-readiness.mjs` | Offline Wire Audit | Builds & sizes Tx v1 (`4 kB`) and builds + cryptographically verifies Tx v2 `ML-DSA-44` (`8 kB` / `12 kB`) across Native SOL & SPL Deposit, CardPay, and `PinCheckpoint` |
-| `contact-channel-recovery.mjs` | Offline Local Crypto | `1,166 B` X-Wing first contact + rotated `55 B` Contact Channel recovery (with encrypted `invRef`). Rotation protects earlier payments only: a leaked channel key opens later ones |
+In your own TypeScript app, `npm install @audren-xyz/sdk` is enough.
 
-## 2. Rust (`5` Offline Native Binaries)
+## TypeScript
 
 ```bash
-cd rust
-for b in quickstart shielded_transfer spending_card institutional_audit custom_escrow_cpi; do
-  cargo run --release --bin "$b"
-done
+cd examples/typescript
+npx --yes pnpm@10 install
+node examples/quickstart.mjs   # one of them
+npx --yes pnpm@10 test         # all of them
 ```
 
-| Binary | Demonstrates |
+**Start here**
+
+| File | What it shows |
 |---|---|
-| `quickstart` | Native `SmallWood+GKR` spend proof generation and verification |
-| `shielded_transfer` | `1,166 B` X-Wing first contact + rotated `55 B` Contact Channel repeat payment |
-| `spending_card` | `sign_card_tap` (seed-derived signing randomness, tap counter stored before any signature is released), tap confirmation rule (`next_tap == tap_index + 1`), `576 B` cold-seed reclaim, Bearer Claim Link |
-| `institutional_audit` | Mode 1 receipt (`is_preimage_consistent` vs `verify_on_chain`), Mode 2 viewing keys, Mode 3 Proof Permission where the relying party states its own `GrantExpectations`, registers the grant and the request it issued, and rejects a foreign relying party, an invented request and a replay |
-| `custom_escrow_cpi` | Ephemeral DeFi key, `146 B` recovery bundle, per-swap escrow & Heavy-DeFi Ticket PDAs |
+| `quickstart.mjs` | Prove a private payment and check the proof. Share a viewing key that its receiver can verify |
+| `portfolio-recovery.mjs` | Find everything a user owns from the seed: balances, Cards, claim links, open swaps, receiving keys |
+| `raw-zero-sdk.mjs` | Work with the program using only its IDL and SHA-256, without the SDK |
 
-## 3. Swift (`iOS 15+ / macOS 13+`) & Kotlin (`Android / JVM 21`)
+**Payments**
+
+| File | What it shows |
+|---|---|
+| `contact-channel-recovery.mjs` | A first payment to somebody, cheaper repeat payments, and finding the channel again from the seed |
+| `merchant-invoicing.mjs` | Get paid with an invoice reference, read payments with a key that cannot spend, issue a receipt |
+| `bearer-notes.mjs` | Claim links: money in a link |
+| `arbitrary-token2022.mjs` | Register any compatible token, and account for transfer fees |
+| `gma-scanner.mjs` | Read and check the pool from any RPC, with the seed or a viewing key |
+
+**Cards**
+
+| File | What it shows |
+|---|---|
+| `spending-card.mjs` | Open a Card, pay with it, take the rest back with the seed alone |
+| `card-swap.mjs` | Swap from a Card straight into the pool |
+
+**Swaps and DeFi**
+
+| File | What it shows |
+|---|---|
+| `private-swap.mjs` | Swap through Jupiter, bloXroute, Titan, DFlow, OKX, Bedrock or your own venue. `--live` uses real quotes and sends nothing |
+| `custom-escrow-cpi.mjs` | Use any Solana program from the vault, in the two ways that exist |
+| `kamino-private-defi.mjs` | Lend on Kamino |
+| `jupiter-lend-private-defi.mjs` | Lend on Jupiter Lend. `--live` uses the real API and sends nothing |
+
+**Proofs for others**
+
+| File | What it shows |
+|---|---|
+| `holdings-proof.mjs` | Receipts, a bundle for an auditor, and a proof of "at least 100,000 USDC" that hides the balance |
+| `proof-permissions.mjs` | Let one recipient ask for such a proof, for one purpose, for a limited time |
+
+**Transactions**
+
+| File | What it shows |
+|---|---|
+| `pq-txv2-readiness.mjs` | Transaction sizes today, and with post-quantum signatures |
+
+## Rust
 
 ```bash
-(cd swift/quickstart && swift run AudrenQuickstart)
-(cd kotlin && gradle run --quiet)
+cd examples/rust
+cargo run --release --bin quickstart
 ```
 
-Both quickstarts run the same steps through the UniFFI bindings: wallet and card derivation, a deterministic card tap bound to the wallet's persisted tap counter, cold-seed reclaim, a Claim Link, local matching of the wallet's own DeFi tickets, a Scoped Single-TX View Key checked for program and cluster, the typed ledger-read errors (`MalformedAccount` / `InconsistentSnapshot` / `StaleSnapshot`) with the read-again rule, and a relying party's `FfiGrantExpectations` refusing a grant for another cluster.
+| Binary | What it shows |
+|---|---|
+| `quickstart` | Prove a private payment and check the proof |
+| `shielded_transfer` | A first payment to somebody, then a cheaper repeat payment |
+| `spending_card` | Open a Card, pay with it, take the rest back with the seed alone |
+| `institutional_audit` | Receipts, viewing keys, and a relying party that asks for a proof of holdings on its own terms |
+| `custom_escrow_cpi` | The secrets, addresses and route hashes of a private swap |
+
+## Swift and Kotlin
+
+```bash
+(cd examples/swift/quickstart && swift run AudrenQuickstart)   # macOS 13 or iOS 15 and later
+(cd examples/kotlin && gradle run --quiet)                     # JDK 21
+```
+
+Both do the same: a wallet, a Card and its payments, a claim link, a receipt, and checking a proof of holdings.
+
+## On a real cluster
+
+[`live-cluster-e2e.mjs`](https://github.com/audren-xyz/audren/blob/main/scripts/live-cluster-e2e.mjs) goes through deposits, payments, Cards and swaps with real transactions on devnet or mainnet. To run a relay of your own, see [`audren-xyz/gateway`](https://github.com/audren-xyz/gateway).

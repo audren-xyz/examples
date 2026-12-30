@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   ASSET_KIND,
+  NATIVE_SOL_ASSET,
   AudrenWallet,
   CARD_PROOF_LEN,
   DEFAULT_PROGRAM_ID,
@@ -13,11 +14,10 @@ import {
   buildAndSignV1Transaction,
   buildAndSignV2Transaction,
   cardAtaPda,
-  cardPda,
-  computeCardConfigHash,
   createEd25519Signer,
   createMlDsa44Signer,
   deriveAssetId,
+  deriveNativeSolAssetId,
   ixCardPay,
   ixDepositMasp,
   ixPinCheckpoint,
@@ -32,8 +32,9 @@ const edSigner = createEd25519Signer(new Uint8Array(32).fill(0x41));
 const pqSigner = createMlDsa44Signer(new Uint8Array(32).fill(0x42));
 const recentBlockhash = "11111111111111111111111111111111";
 const merchant = "So11111111111111111111111111111111111111112";
-const solAsset = deriveAssetId(new Uint8Array(32));
-const usdcAsset = deriveAssetId(USDC_MINT);
+const solAsset = deriveNativeSolAssetId();
+const usdc = { mint: USDC_MINT, decimals: 6 };
+const usdcAsset = deriveAssetId(usdc.mint, usdc.decimals);
 
 // 1. Native SOL & SPL DepositMasp: exact compiled Tx v1 (Ed25519) AND Tx v2 (FIPS 204 ML-DSA-44) wire bytes
 const sbSol = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, 10_000_000n, solAsset);
@@ -44,7 +45,7 @@ const depSolEd = buildAndSignV1Transaction({
     ixDepositMasp({
       depositor: edSigner.publicKey,
       epoch: 0,
-      assetKind: ASSET_KIND.NATIVE_SOL,
+      asset: NATIVE_SOL_ASSET,
       grossAmount: 10_000_000n,
       ownerPk: alice.ownerPk,
       rho: sbSol.rho,
@@ -61,7 +62,7 @@ const depSolPq = buildAndSignV2Transaction({
     ixDepositMasp({
       depositor: pqSigner.publicKey,
       epoch: 0,
-      assetKind: ASSET_KIND.NATIVE_SOL,
+      asset: NATIVE_SOL_ASSET,
       grossAmount: 10_000_000n,
       ownerPk: alice.ownerPk,
       rho: sbSol.rho,
@@ -84,8 +85,7 @@ const depSplEd = buildAndSignV1Transaction({
     ixDepositMasp({
       depositor: edSigner.publicKey,
       epoch: 0,
-      assetKind: ASSET_KIND.SPL_TOKEN,
-      mint: USDC_MINT,
+      asset: usdc,
       tokenProg: SPL_TOKEN_PROGRAM_ID,
       userAta: associatedTokenAddress(edSigner.publicKey, USDC_MINT, SPL_TOKEN_PROGRAM_ID).address,
       grossAmount: 10_000_000n,
@@ -104,8 +104,7 @@ const depSplPq = buildAndSignV2Transaction({
     ixDepositMasp({
       depositor: pqSigner.publicKey,
       epoch: 0,
-      assetKind: ASSET_KIND.SPL_TOKEN,
-      mint: USDC_MINT,
+      asset: usdc,
       tokenProg: SPL_TOKEN_PROGRAM_ID,
       userAta: associatedTokenAddress(pqSigner.publicKey, USDC_MINT, SPL_TOKEN_PROGRAM_ID).address,
       grossAmount: 10_000_000n,
@@ -124,21 +123,13 @@ assert.equal(verifyV2Transaction(depSplPq.wireBytes).ok, true);
 
 // 2. Native SOL & SPL WOTS+ Spending Card Tap: exact compiled Tx v1 & verified Tx v2 (ML-DSA-44) wire bytes
 const card = alice.deriveSpendingCard({
-  cardNonce: 0,
+  cluster: "mainnet-beta",
   assetKind: ASSET_KIND.NATIVE_SOL,
   mintKey: new Uint8Array(32),
   reclaimDest: edSigner.publicKey,
   inactivitySlots: 432_000n,
 });
-const cfgHash = computeCardConfigHash({
-  assetKind: ASSET_KIND.NATIVE_SOL,
-  mintKey: new Uint8Array(32),
-  wotsRoot: card.root,
-  recoveryRoot: card.recoveryRoot,
-  reclaimDest: edSigner.publicKey,
-  inactivitySlots: 432_000n,
-});
-const cPda = cardPda(DEFAULT_PROGRAM_ID, card.cardId, cfgHash).address;
+const cPda = card.address;
 const cAta = cardAtaPda(DEFAULT_PROGRAM_ID, cPda).address;
 const proof = new Uint8Array(CARD_PROOF_LEN);
 const cardSolEd = buildAndSignV1Transaction({

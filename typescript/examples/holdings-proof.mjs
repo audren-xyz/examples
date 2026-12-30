@@ -4,16 +4,12 @@ import { fileURLToPath } from "node:url";
 import {
   AudrenWallet,
   DEFAULT_PROGRAM_ID,
-  ASSET_KIND,
-  ASSET_VAULT_SIZE,
   ImtClient,
   LEAF_PAGE_HDR,
   LEAF_PAGE_SIZE,
   MAGIC,
   RedundantForestClient,
   USDC_MINT,
-  assetIdToBytes,
-  assetVaultPda,
   computeForestSnapshotHash,
   createPaymentReceipt,
   createSelectiveDisclosureBundle,
@@ -24,7 +20,6 @@ import {
   generateMode3ThresholdProof,
   hashNullifier,
   leafPagePda,
-  pubkeyBytes,
   readAssetVaults,
   sealSelfBackupRandom,
   sha256Slices,
@@ -35,12 +30,14 @@ import {
   verifySelectiveDisclosureBundle,
 } from "@audren-xyz/sdk";
 import { AudrenWasmProver } from "@audren-xyz/sdk/prover";
+import { mockAssetVault } from "../../../audren/packages/sdk/test/mock-ledger.mjs";
 
 const wasmPath = fileURLToPath(new URL("../../../audren/packages/sdk/wasm/audren_prover.wasm", import.meta.url));
 const prover = await AudrenWasmProver.fromBytes(new Uint8Array(fs.readFileSync(wasmPath)));
 
 const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x41));
-const usdcAsset = deriveAssetId(USDC_MINT);
+const usdc = { mint: USDC_MINT, decimals: 6, attempt: 0 };
+const usdcAsset = deriveAssetId(usdc.mint, usdc.decimals);
 const noteAmt = 150_000_000_000n; // 150,000 USDC
 const sb = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, noteAmt, usdcAsset);
 
@@ -55,24 +52,19 @@ const receipt = createPaymentReceipt({
   ownerPk: alice.ownerPk,
   rho: sb.rho,
   amount: noteAmt,
-  mint: USDC_MINT,
+  asset: usdc,
   invRef: "INV-Q4-01",
 });
 
 // A synthetic USDC AssetVault stands in for the chain. `vaultRpc` can be any Solana RPC client in a real app.
 // The check needs it because an asset id is too short to identify a token: the vault stores the full mint.
-const usdcVault = new Uint8Array(ASSET_VAULT_SIZE);
-usdcVault.set(utf8(MAGIC.VAULT), 0);
-usdcVault.set(assetIdToBytes(usdcAsset), 12);
-usdcVault.set([ASSET_KIND.SPL_TOKEN, 6], 20);
-usdcVault.set(pubkeyBytes(USDC_MINT), 32);
-const usdcVaultAddr = assetVaultPda(DEFAULT_PROGRAM_ID, 0, usdcAsset).address;
+const [usdcVaultAddr, usdcVault] = mockAssetVault(USDC_MINT);
 const vaultRpc = {
   async getAccountInfo(addr) {
-    return addr === usdcVaultAddr ? { data: usdcVault, owner: DEFAULT_PROGRAM_ID, lamports: 1n } : null;
+    return addr === usdcVaultAddr ? usdcVault : null;
   },
 };
-const assetVaults = await readAssetVaults(vaultRpc, { mints: [USDC_MINT] });
+const assetVaults = await readAssetVaults(vaultRpc, { assets: [usdc] });
 
 const onChainLeafCm = digestToBytes(sb.cm);
 assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm, assetVaults }).ok, true);
@@ -94,7 +86,7 @@ const receipt2 = createPaymentReceipt({
   ownerPk: alice.ownerPk,
   rho: sb2.rho,
   amount: 50_000_000_000n,
-  mint: USDC_MINT,
+  asset: usdc,
   invRef: "INV-Q4-02",
 });
 const auditLedger = { epoch: 0, leaves: [sb.cm, sb2.cm], memos: [], mails: [] };
@@ -143,7 +135,6 @@ assert.equal(verifiedBundle.verifiedCount, 2);
 
 // Mode 3: Zero-TX Threshold Proof of Holdings (>= 100,000 USDC, exact balance stays hidden!)
 const nf1 = digestToBytes(hashNullifier(alice.nk, sb.rho, gpos));
-const shard1 = nf1[0];
 const roots = forest.forestRoots();
 const bp = forest.forestBasePos();
 const snapshot = {
@@ -151,7 +142,7 @@ const snapshot = {
   epoch: 0,
   forestSeq: forest.nextSeq,
   forestHash: computeForestSnapshotHash(roots, bp),
-  imtShards: [{ shardId: shard1, nextIdx: imt.shards[shard1].nextIdx(), root: imt.shards[shard1].root() }],
+  imtShards: imt.snapshotFor([nf1]),
 };
 const proof = generateMode3ThresholdProof({
   prover,
@@ -171,7 +162,7 @@ const proof = generateMode3ThresholdProof({
 // challenge, so a verifier that only checks a proof against itself would accept one made for someone else.
 const verifierTerms = {
   programId: DEFAULT_PROGRAM_ID,
-  mint: USDC_MINT,
+  asset: usdc,
   minThreshold: 100_000_000_000n,
   verifierId: sha256Slices(new TextEncoder().encode("exchange.example")),
   challenge: sha256Slices(new TextEncoder().encode("holdings-challenge-1")),
@@ -187,11 +178,11 @@ assert.equal(verifyAgainst(snapshot, 100n, { ...verifierTerms, minThreshold: 100
 assert.equal(verifyAgainst(snapshot, 10_001n, verifierTerms).ok, false);
 
 // After spending the note, verifying against updated IMT MUST FAIL!
-imt.insert(nf1);
+imt.shardFor(nf1).claim(nf1);
 const postSpendSnap = {
   ...snapshot,
   slot: 101n,
-  imtShards: [{ shardId: shard1, nextIdx: imt.shards[shard1].nextIdx(), root: imt.shards[shard1].root() }],
+  imtShards: imt.snapshotFor([nf1]),
 };
 assert.equal(verifyAgainst(postSpendSnap, 101n, verifierTerms).ok, false);
 console.log(`[holdings-proof] OK — Scoped audtx1… key + Audit Bundle + Mode 3 unspent proof (${proof.proofBytes.length} B, 0 TXs; post-spend rejected)`);

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import {
-  ASSET_KIND,
   AudrenWallet,
   USDC_MINT,
   createPaymentReceipt,
@@ -9,17 +8,28 @@ import {
   digestToBytes,
   hashNoteU64,
   normalizeInvRef,
-  sendStealthXwingRandom,
+  sendFirstContact,
   verifyPaymentReceipt,
 } from "@audren-xyz/sdk";
+import { mockAssetVaults } from "../../../audren/packages/sdk/test/mock-ledger.mjs";
 
 const merchant = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x71));
-const usdcAsset = deriveAssetId(USDC_MINT);
+const customer = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x72));
+const usdc = { mint: USDC_MINT, decimals: 6, attempt: 0 };
+const usdcAsset = deriveAssetId(usdc.mint, usdc.decimals);
 const invoiceAmount = 49_990_000n; // $49.99 USDC
 const invRef = normalizeInvRef("INV-2026-42");
 
 // Customer seals a private payment with an encrypted 88-bit invoice reference (0 extra rent!)
-const sealed = sendStealthXwingRandom(merchant.ownerPk, merchant.xwingPk, invoiceAmount, usdcAsset, invRef);
+// With a real recipient, the keys come from `lookupReceivingKeys(address, rpc, { cluster })`, which checks them.
+const sealed = sendFirstContact({
+  senderSeed: customer.masterSeed,
+  recipient: { ownerPk: merchant.ownerPk, xwingPk: merchant.xwingPk },
+  amount: invoiceAmount,
+  assetId: usdcAsset,
+  cluster: "mainnet-beta",
+  invRef,
+});
 const expectedCm = hashNoteU64(merchant.ownerPk, sealed.rho, invoiceAmount, usdcAsset);
 assert.deepEqual(sealed.cm, expectedCm);
 
@@ -37,13 +47,13 @@ const receipt = createPaymentReceipt({
   ownerPk: merchant.ownerPk,
   rho: sealed.rho,
   amount: invoiceAmount,
-  mint: USDC_MINT,
+  asset: usdc,
   invRef,
 });
 assert.ok(receipt.invRefHex, "receipt carries invRefHex metadata");
 // The token's on-chain vault, because an asset id is too short to identify a mint. With an RPC:
-// `await readAssetVaults(rpc, { mints: [USDC_MINT] })`, or let `verifyAudrenDisclosure` read everything.
-const assetVaults = [{ epoch: 0, assetId: usdcAsset, assetKind: ASSET_KIND.SPL_TOKEN, mintKey: USDC_MINT }];
+// `await readAssetVaults(rpc, { assets: [usdc] })`, or let `verifyAudrenDisclosure` read everything.
+const assetVaults = mockAssetVaults(USDC_MINT);
 assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: digestToBytes(expectedCm), assetVaults }).ok, true);
 assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: new Uint8Array(32), assetVaults }).ok, false);
 assert.equal(verifyPaymentReceipt(receipt, { onChainLeafCm: digestToBytes(expectedCm) }).ok, false);

@@ -7,8 +7,10 @@ import {
   SPEND_FLAGS,
   SUITE_1IN_UNION,
   computeSpendCtx,
-  deriveAssetId,
+  deriveNativeSolAssetId,
+  proveFvk,
   sealSelfBackupRandom,
+  verifyFvk,
 } from "@audren-xyz/sdk";
 import { AudrenWasmProver } from "@audren-xyz/sdk/prover";
 
@@ -17,7 +19,7 @@ const prover = await AudrenWasmProver.fromBytes(new Uint8Array(fs.readFileSync(w
 
 const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x11));
 const bob = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x22));
-const solAsset = deriveAssetId(new Uint8Array(32));
+const solAsset = deriveNativeSolAssetId();
 
 const dep = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, 2_000_000_000n, solAsset);
 const forest = new RedundantForestClient();
@@ -67,6 +69,14 @@ const ok = prover.verifySpend({
   proofBytes: proved.proofBytes,
 });
 assert.equal(ok, true);
-assert.ok(alice.fvkBech32().startsWith("audfvk1"));
+
+// A full viewing key carries a proof that it belongs to the vault it names, so whoever receives it can check it.
+const viewingKey = await proveFvk(prover, alice.identity);
+assert.ok(viewingKey.startsWith("audfvk1"));
+assert.deepEqual(verifyFvk(prover, viewingKey).ownerPk, alice.ownerPk);
+const changed = viewingKey.slice(0, -1) + (viewingKey.endsWith("q") ? "p" : "q");
+assert.throws(() => verifyFvk(prover, changed), /viewing key/);
+
+// The key for incoming payments only, e.g. for a shop's server.
 assert.ok(alice.ivkBech32().startsWith("audivk1"));
-console.log(`[quickstart] OK — SUITE_1IN_UNION WASM proof=${proved.proofBytes.length} B (0 B setup, verify=${ok}, FVK=${alice.fvkBech32().slice(0, 14)}...)`);
+console.log(`[quickstart] OK: spend proof of ${proved.proofBytes.length} B verified, viewing key ${viewingKey.slice(0, 14)}… checked`);

@@ -4,10 +4,7 @@ import {
   AudrenWallet,
   CARD_PROOF_LEN,
   CARD_RECLAIM_SIG_LEN,
-  DEFAULT_PROGRAM_ID,
   SYSTEM_PROGRAM_ID,
-  cardPda,
-  computeCardConfigHash,
   ixCardPay,
   ixCardReclaim,
   ixInitSpendingCard,
@@ -16,108 +13,55 @@ import {
 } from "@audren-xyz/sdk";
 
 const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x33));
-const reclaimDest = "3uWi9x2SRpmjztkpkr2WWeBoVq3exjXG2YfDWLvm8KsQ"; // nonzero synthetic owner (program rejects all-zero reclaim_dest)
+const payer = "3uWi9x2SRpmjztkpkr2WWeBoVq3exjXG2YfDWLvm8KsQ";
+const reclaimDest = payer;
 const merchant = "So11111111111111111111111111111111111111112";
-const inactivitySlots = 216_000n;
-
-const card = alice.deriveSpendingCard({
-  cardNonce: 0,
+const terms = {
+  cluster: "mainnet-beta",
   assetKind: ASSET_KIND.NATIVE_SOL,
-  mintKey: new Uint8Array(32),
+  mintKey: SYSTEM_PROGRAM_ID,
   reclaimDest,
-  inactivitySlots,
-});
-const cfgHash = computeCardConfigHash({
-  assetKind: ASSET_KIND.NATIVE_SOL,
-  mintKey: new Uint8Array(32),
-  wotsRoot: card.root,
-  recoveryRoot: card.recoveryRoot,
-  reclaimDest,
-  inactivitySlots,
-});
-const cPda = cardPda(DEFAULT_PROGRAM_ID, card.cardId, cfgHash).address;
+  inactivitySlots: 216_000n,
+};
 
-const { instruction: initIx, cardAddress } = ixInitSpendingCard({
-  payer: reclaimDest,
-  assetKind: ASSET_KIND.NATIVE_SOL,
-  cardId: card.cardId,
-  wotsRoot: card.root,
-  recoveryRoot: card.recoveryRoot,
-  reclaimDest,
-  inactivitySlots,
-});
-assert.equal(cardAddress, cPda);
+// 1. A new Card. It gets a random number, and its account keeps that number encrypted: the seed alone finds the Card again.
+const card = alice.deriveSpendingCard(terms);
+const { instruction: initIx, cardAddress } = ixInitSpendingCard({ payer, card });
+assert.equal(cardAddress, card.address);
+assert.equal(initIx.data.length, 157);
 
-// 1-TX Everyday 0.005 SOL Coffee Tap (tweaked-SHA-256 WOTS+, 1,024 taps/card)
-let persistedNext = 0;
+// 2. A payment of 0.005 SOL. Store `next` durably before you return: a tap key must never sign twice.
+let storedNextTap = 0;
+const payment = { recipient: merchant, amount: 5_000_000n, fee: 0n, flags: 0, expirySlot: 500n };
 const { leafIdx, proof } = await card.signTapPersisted({
-  cardPda: cPda,
-  leafIdx: 0,
-  recipient: merchant,
-  relayer: SYSTEM_PROGRAM_ID, // zero relayer for unbound, 0-fee Card tap
-  amount: 5_000_000n,
-  fee: 0n,
-  flags: 0,
-  expirySlot: 500n,
+  ...payment,
+  relayer: SYSTEM_PROGRAM_ID, // No relayer is bound, so anyone may submit it.
   persistNextTap: (next) => {
-    persistedNext = next;
+    storedNextTap = next;
   },
 });
 assert.equal(leafIdx, 0);
-assert.equal(persistedNext, 1);
+assert.equal(storedNextTap, 1);
 assert.equal(proof.length, CARD_PROOF_LEN);
-assert.equal(
-  verifyCardSig({
-    cardId: card.cardId,
-    cardPda: cPda,
-    expectedRoot: card.root,
-    leafIdx: 0,
-    expirySlot: 500n,
-    recipient: merchant,
-    relayer: SYSTEM_PROGRAM_ID,
-    amount: 5_000_000n,
-    fee: 0n,
-    flags: 0,
-    proof,
-  }),
-  true,
-);
-const payIx = ixCardPay({
-  payer: reclaimDest,
-  cardPda: cPda,
-  assetKind: ASSET_KIND.NATIVE_SOL,
-  recipient: merchant,
-  flags: 0,
-  leafIdx: 0,
-  amount: 5_000_000n,
-  fee: 0n,
-  expirySlot: 500n,
-  proof,
-});
+const signed = { ...payment, cardId: card.cardId, configHash: card.configHash, expectedRoot: card.root, leafIdx, relayer: SYSTEM_PROGRAM_ID, proof };
+assert.equal(verifyCardSig(signed), true);
+assert.equal(verifyCardSig({ ...signed, amount: 5_000_001n }), false);
+
+const payIx = ixCardPay({ ...payment, payer, cardPda: card.address, assetKind: ASSET_KIND.NATIVE_SOL, leafIdx, proof });
 assert.equal(payIx.data.length, 924);
 
-// Stateless 576 B Cold-Seed Reclaim (works even if phone is lost; leaves permanent 16 B AUDRCDCL tombstone)
-const reclaimSig = card.signReclaim(cPda, reclaimDest);
-assert.equal(reclaimSig.length, CARD_RECLAIM_SIG_LEN);
+// The same number and terms on another cluster are another Card, so a signature made here is worth nothing there.
+const onDevnet = alice.deriveSpendingCard({ ...terms, cluster: "devnet", cardNumber: card.cardNumber });
+assert.notEqual(onDevnet.address, card.address);
+
+// 3. The phone is lost: the seed signs a reclaim that can pay only `reclaimDest`. The closed Card leaves a 16-byte marker.
+const coldSig = card.signReclaim();
+assert.equal(coldSig.length, CARD_RECLAIM_SIG_LEN);
 assert.equal(
-  verifyCardReclaimSig({
-    cardId: card.cardId,
-    cardPda: cPda,
-    expectedRecoveryRoot: card.recoveryRoot,
-    reclaimDest,
-    sig: reclaimSig,
-  }),
+  verifyCardReclaimSig({ cardId: card.cardId, configHash: card.configHash, expectedRecoveryRoot: card.recoveryRoot, reclaimDest, sig: coldSig }),
   true,
 );
-const reclaimIx = ixCardReclaim({
-  payer: reclaimDest,
-  cardPda: cPda,
-  assetKind: ASSET_KIND.NATIVE_SOL,
-  reclaimDest,
-  coldSig: reclaimSig,
-});
+const reclaimIx = ixCardReclaim({ payer, cardPda: card.address, assetKind: ASSET_KIND.NATIVE_SOL, reclaimDest, coldSig });
 assert.equal(reclaimIx.data.length, 578);
 
-console.log(
-  `[spending-card] OK — 1-TX WOTS+ Native SOL Card=${cPda} init=${initIx.data.length} B pay=${payIx.data.length} B coldReclaim=${reclaimIx.data.length} B`,
-);
+console.log(`[spending-card] OK: Card ${card.address}, init ${initIx.data.length} B, payment ${payIx.data.length} B, reclaim ${reclaimIx.data.length} B`);

@@ -13,9 +13,11 @@ import {
   sealBearerFundingMemo,
 } from "@audren-xyz/sdk";
 
+const usdc = { mint: USDC_MINT, decimals: 6 };
+
 // 1. Standalone portable claim link
 const bearerSeed = new Uint8Array(32).fill(0x5a);
-const created = createBearerClaimLink(USDC_MINT, bearerSeed);
+const created = createBearerClaimLink(usdc, bearerSeed);
 assert.ok(created.link.startsWith("audb1"));
 
 const extracted = extractBearerLinkFromUrl(`https://audren.xyz/demo/#claim=${created.link}`);
@@ -31,14 +33,14 @@ assert.ok(keys.wallet.fullAddress().startsWith("audpq1"));
 // 2. Deterministic cluster/epoch-scoped seed-recoverable sender Claim Link + cold BIP-44 gap scan
 const masterSeed = new Uint8Array(32).fill(0x61);
 const mainScope = { cluster: "mainnet-beta", epoch: 0 };
-const senderLink0 = createSenderBearerClaimLink(masterSeed, 0, USDC_MINT, mainScope);
+const senderLink0 = createSenderBearerClaimLink(masterSeed, 0, usdc, mainScope);
 assert.deepEqual(senderLink0.bearerSeed, deriveSenderBearerSeed(masterSeed, 0, mainScope));
 assert.notDeepEqual(
   senderLink0.bearerSeed,
   deriveSenderBearerSeed(masterSeed, 0, { cluster: "devnet", epoch: 0 }),
   "Devnet and Mainnet bearer seeds MUST never collide",
 );
-const usdcAsset = deriveAssetId(USDC_MINT);
+const usdcAsset = deriveAssetId(usdc.mint, usdc.decimals);
 const memo0 = sealBearerFundingMemo(senderLink0.wallet, 25_000_000n, usdcAsset, new Uint8Array(12).fill(7));
 const scanned = scanSenderBearerLinks(
   masterSeed,

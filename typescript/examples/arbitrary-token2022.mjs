@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import {
-  ASSET_KIND,
   AudrenWallet,
   DEFAULT_PROGRAM_ID,
   TOKEN_2022_PROGRAM_ID,
@@ -32,19 +31,20 @@ assert.ok(
 
 // Example compatible Token-2022 mint with TransferFeeConfig (no PermanentDelegate/NonTransferable/TransferHook) — zero hardcoded mint allowlists!
 const customT22Mint = "2eRxSTNFwcUsXWeiMGPRtu6tEmin2RAH4BWL9XaBFv1B";
-const t22AssetId = deriveAssetId(customT22Mint);
+// `attempt` is 0 unless another mint already holds that asset id: `(await findAsset(rpc, { mint, decimals })).asset` tells.
+const asset = { mint: customT22Mint, decimals: 6, attempt: 0 };
+const t22AssetId = deriveAssetId(asset.mint, asset.decimals, asset.attempt);
 const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x61));
 const payer = "11111111111111111111111111111111";
 
 const regIx = ixRegisterAssetVault({
   payerOrAuth: payer,
   epoch: 0,
-  assetKind: ASSET_KIND.TOKEN_2022,
-  mint: customT22Mint,
+  asset,
   tokenProg: TOKEN_2022_PROGRAM_ID,
 });
 assert.equal(regIx.data[0], 0x02);
-assert.equal(regIx.data.length, 83);
+assert.equal(regIx.data.length, 84);
 
 // Exact Token-2022 ceiling fee accounting for 1-hop shield & 1-hop SpendMasp partial withdrawal
 const gross = 100_000_000n;
@@ -56,8 +56,7 @@ const sb = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, netShielded,
 const depIx = ixDepositMasp({
   depositor: payer,
   epoch: 0,
-  assetKind: ASSET_KIND.TOKEN_2022,
-  mint: customT22Mint,
+  asset,
   tokenProg: TOKEN_2022_PROGRAM_ID,
   userAta: payer,
   grossAmount: gross,

@@ -27,7 +27,6 @@ import {
   checkDefiSettlementTxFit,
   computeTicketOpenCtx,
   defiTicketPda,
-  deriveAssetId,
   deriveDefiBurnerSigner,
   deriveDefiEphemeralRandom,
   encodeDefiRecBundle,
@@ -35,25 +34,33 @@ import {
   planArbitraryEscrowCpi,
   planEphemeralSignerDefi,
   sha256Slices,
+  deriveAssetId,
 } from "@audren-xyz/sdk";
 
 const wallet = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x33));
 const nf1 = sha256Slices(new TextEncoder().encode("audren-custom-escrow-nf1"));
 const ticket = defiTicketPda(DEFAULT_PROGRAM_ID, 0, nf1);
-const srcAssetId = deriveAssetId(USDC_MINT);
-const dstAssetId = deriveAssetId(WSOL_MINT);
-const recBundle = encodeDefiRecBundle(deriveDefiEphemeralRandom(wallet.spendSk, wallet.defiViewKey));
+const usdc = { mint: USDC_MINT, decimals: 6 };
+const wsol = { mint: WSOL_MINT, decimals: 9 };
+const srcAssetId = deriveAssetId(usdc.mint, usdc.decimals);
+const dstAssetId = deriveAssetId(wsol.mint, wsol.decimals);
+// Everything secret about this swap. The seed derives it again: the output note, the salt of the escrow address, and the key
+// that cancels the swap at any time.
+const swap = deriveDefiEphemeralRandom(wallet.spendSk, wallet.defiViewKey);
+const recBundle = encodeDefiRecBundle(swap);
 assert.equal(recBundle.length, 146);
 
 // Lane 1: Direct Escrow CPI against ANY readonly-authority Solana program
 const customReadonlyProgram = base58Encode(
   sha256Slices(new TextEncoder().encode("audren-example-custom-solana-program")),
 );
-const escAuth = escrowAuthPda(DEFAULT_PROGRAM_ID, 0, nf1).address;
+const escAuth = escrowAuthPda(DEFAULT_PROGRAM_ID, 0, nf1, swap.escrowSalt).address;
 const cpiPlan = planArbitraryEscrowCpi({
   audrenProgramId: DEFAULT_PROGRAM_ID,
   epoch: 0,
   nf1,
+  escrowSalt: swap.escrowSalt,
+  assets: [usdc, wsol],
   targetProgramId: customReadonlyProgram,
   routerIxData: new Uint8Array([1, 2, 3, 4]),
   remainingAccounts: [
@@ -65,9 +72,10 @@ const cpiPlan = planArbitraryEscrowCpi({
 const fit = checkDefiSettlementTxFit({
   payer: base58Encode(sha256Slices(new TextEncoder().encode("custom-relayer"))),
   nf1,
-  srcMint: USDC_MINT,
+  escrowSalt: swap.escrowSalt,
+  srcAsset: usdc,
   srcTokProg: SPL_TOKEN_PROGRAM_ID,
-  dstMint: WSOL_MINT,
+  dstAsset: wsol,
   dstTokProg: SPL_TOKEN_PROGRAM_ID,
   routerProg: cpiPlan.routerProgramId,
   routerAccs: cpiPlan.remainingAccounts,
@@ -93,6 +101,8 @@ const domainCtx = computeTicketOpenCtx({
   routerProg: cpiPlan.routerProgramId,
   routerIxHash: cpiPlan.routerIxHash,
   routerAccsHash: cpiPlan.routerAccsHash,
+  escrowSalt: swap.escrowSalt,
+  cancelHash: swap.cancelHash,
 });
 assert.equal(domainCtx.length, 32);
 

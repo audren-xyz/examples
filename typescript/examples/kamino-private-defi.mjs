@@ -1,19 +1,11 @@
 /**
- * Optional Reference Example: Private Kamino Finance (`KLend` Direct CPI + `KVault` Planning).
+ * Lending on Kamino from the vault, as an example for any Solana lending or yield protocol.
  *
- * Demonstrates BOTH composable Audren lanes on Kamino Finance — illustrating how any
- * Solana lending or yield protocol plugs into Audren with zero protocol lock-in:
- * 1. **Kamino Lending (`KLend2g…`) — Direct Escrow CPI (`0x0D OpenDefiEscrow` -> `0x0E SettleDefiEscrow`):**
- *    `depositReserveLiquidity` and `redeemReserveCollateral` take a readonly `owner` signer,
- *    so Audren's readonly `escrow_auth` PDA invokes `KLend` directly with ~1.3M CU free
- *    (prepending permissionless `buildRefreshReserveInstruction` in TX 2 right before `ixSettleDefiEscrow`)
- *    and shields the resulting cToken / underlying asset back into your Private Vault.
- * 2. **Kamino Vaults (`KvauGM…`) — Seed-Derived 2-Step Disposable Signer Planning Metadata:**
- *    `KVault::deposit` declares `#[account(mut)] pub user: Signer`, so `planPrivateVaultDeposit/Withdraw`
- *    returns planning metadata (`instructionsBuilt: false`) to pair with Kamino's vault SDK on a
- *    seed-derived disposable signer (`deriveDefiBurnerSigner`), followed by reading exact minted `kShares`
- *    and sweeping 100% into `0x03 DepositMasp` + `CloseAccount`. Note that burner address, vault,
- *    amounts, and timing are public on Solana while funding note and output ownership stay shielded.
+ * 1. Kamino Lending (KLend) accepts a read-only owner, so the Audren escrow calls it directly: `0x0D OpenDefiEscrow` locks
+ *    the USDC, `0x0E SettleDefiEscrow` supplies it and puts the share tokens back into the vault as a private note.
+ * 2. Kamino Vaults (KVault) want an owner that can pay, which the escrow is not. The SDK only describes that step
+ *    (`instructionsBuilt: false`): build it with Kamino's own SDK and sign with a one-time key made from the seed. That
+ *    key's address, the vault, the amounts and the times are public; which vault they came from and go back to is not.
  */
 import assert from "node:assert/strict";
 import {
@@ -34,117 +26,101 @@ import {
   deriveDefiEphemeralRandom,
   encodeDefiRecBundle,
   sha256Slices,
+  utf8,
 } from "@audren-xyz/sdk";
 
-const kamino = new KaminoPrivateClient(DEFAULT_PROGRAM_ID);
-const wallet = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x52));
-const nf1Supply = sha256Slices(new TextEncoder().encode("audren-kamino-klend-supply-nf1"));
-const nf1Redeem = sha256Slices(new TextEncoder().encode("audren-kamino-klend-redeem-nf1"));
+const madeUp = (name) => sha256Slices(utf8(name));
+const address = (name) => base58Encode(madeUp(name));
 
-// 1. Kamino Lending (`KLend`) Direct Escrow CPI — exact 12-account supply & redeem!
-const cUsdcMint = base58Encode(sha256Slices(new TextEncoder().encode("kamino-klend-cusdc-mint")));
+const masterSeed = new Uint8Array(32).fill(0x52);
+const wallet = AudrenWallet.fromSeed(masterSeed);
+const kamino = new KaminoPrivateClient(DEFAULT_PROGRAM_ID);
+const usdc = { mint: USDC_MINT, decimals: 6 };
+const shares = { mint: address("share token of the reserve"), decimals: 6 };
 const reserveAccounts = {
-  reserve: base58Encode(sha256Slices(new TextEncoder().encode("kamino-klend-usdc-reserve"))),
-  lendingMarket: base58Encode(sha256Slices(new TextEncoder().encode("kamino-klend-main-market"))),
-  lendingMarketAuthority: base58Encode(sha256Slices(new TextEncoder().encode("kamino-klend-market-auth"))),
-  reserveLiquidityMint: USDC_MINT,
-  reserveLiquiditySupply: base58Encode(sha256Slices(new TextEncoder().encode("kamino-klend-usdc-supply"))),
-  reserveCollateralMint: cUsdcMint,
+  reserve: address("reserve"),
+  lendingMarket: address("market"),
+  lendingMarketAuthority: address("market authority"),
+  liquidity: usdc,
+  reserveLiquiditySupply: address("reserve supply"),
+  collateral: shares,
 };
 
-const supplyCpi = kamino.buildDirectEscrowSupply({
-  epoch: 0,
-  nf1: nf1Supply,
-  reserveAccounts,
-  liquidityAmount: 50_000_000n, // 50 USDC
-});
-assert.equal(supplyCpi.executionLane, "direct-escrow-cpi");
-assert.equal(supplyCpi.routerProgramId, KaminoPrivateClient.KLEND_PROGRAM_ID);
-assert.equal(supplyCpi.remainingAccounts.length, 12);
-assert.equal(supplyCpi.remainingAccounts[0].isWritable, false);
+// 1. Supply 50 USDC. `nf1` is the nullifier of the note that pays, `swap` holds everything secret about this one trade.
+const nf1 = madeUp("nullifier of the note that pays");
+const swap = deriveDefiEphemeralRandom(wallet.spendSk, wallet.defiViewKey);
+const supply = kamino.buildDirectEscrowSupply({ epoch: 0, nf1, escrowSalt: swap.escrowSalt, reserveAccounts, liquidityAmount: 50_000_000n });
+assert.equal(supply.routerProgramId, KaminoPrivateClient.KLEND_PROGRAM_ID);
+assert.equal(supply.remainingAccounts.length, 12);
+assert.equal(supply.remainingAccounts[0].isWritable, false);
 
-// Bind KLend supply CPI straight into Audren's 0x0D OpenDefiEscrow domain context
-const recBundle = encodeDefiRecBundle(deriveDefiEphemeralRandom(wallet.spendSk, wallet.defiViewKey));
-const usdcAssetId = deriveAssetId(USDC_MINT);
-const cUsdcAssetId = deriveAssetId(cUsdcMint);
+// The spend proof covers this hash, so a relayer can change neither the route nor the minimum output.
+const vaultOf = (asset) => assetVaultPda(DEFAULT_PROGRAM_ID, 0, deriveAssetId(asset.mint, asset.decimals)).address;
+const escrowAta = (asset) => associatedTokenAddress(supply.escrowAuthority.address, asset.mint).address;
 const openCtx = computeTicketOpenCtx({
-  programId: DEFAULT_PROGRAM_ID,
   epoch: 0,
   suiteId: SUITE_1IN_UNION,
   flags: TKT_FLAGS.REFUND_LEFTOVER,
-  nRouter: supplyCpi.remainingAccounts.length,
+  nRouter: supply.remainingAccounts.length,
   targetSeq: 24,
   swapInAmount: 50_000_000n,
   relayerFee: 0n,
   minOut: 49_000_000n,
   expirySlot: 600n,
-  srcVault: assetVaultPda(DEFAULT_PROGRAM_ID, 0, usdcAssetId).address,
-  dstVault: assetVaultPda(DEFAULT_PROGRAM_ID, 0, cUsdcAssetId).address,
-  escrowSrcAta: associatedTokenAddress(supplyCpi.escrowAuthority.address, USDC_MINT, SPL_TOKEN_PROGRAM_ID).address,
-  escrowDstAta: associatedTokenAddress(supplyCpi.escrowAuthority.address, cUsdcMint, SPL_TOKEN_PROGRAM_ID).address,
-  recBundle,
-  routerProg: supplyCpi.routerProgramId,
-  routerIxHash: supplyCpi.routerIxHash,
-  routerAccsHash: supplyCpi.routerAccsHash,
+  srcVault: vaultOf(usdc),
+  dstVault: vaultOf(shares),
+  escrowSrcAta: escrowAta(usdc),
+  escrowDstAta: escrowAta(shares),
+  recBundle: encodeDefiRecBundle(swap),
+  routerProg: supply.routerProgramId,
+  routerIxHash: supply.routerIxHash,
+  routerAccsHash: supply.routerAccsHash,
+  escrowSalt: swap.escrowSalt,
+  cancelHash: swap.cancelHash,
 });
 assert.equal(openCtx.length, 32);
 
-const refreshIx = kamino.buildRefreshReserveInstruction({
-  reserve: reserveAccounts.reserve,
-  lendingMarket: reserveAccounts.lendingMarket,
-});
-assert.equal(refreshIx.keys.length, 6);
+// KLend wants its reserve refreshed in the same transaction. Check the size before any money is locked.
+const refresh = kamino.buildRefreshReserveInstruction({ reserve: reserveAccounts.reserve, lendingMarket: reserveAccounts.lendingMarket });
 const fit = checkDefiSettlementTxFit({
-  payer: base58Encode(sha256Slices(new TextEncoder().encode("kamino-relayer"))),
-  nf1: nf1Supply,
-  srcMint: USDC_MINT,
+  payer: address("relayer"),
+  nf1,
+  escrowSalt: swap.escrowSalt,
+  srcAsset: usdc,
   srcTokProg: SPL_TOKEN_PROGRAM_ID,
-  dstMint: cUsdcMint,
+  dstAsset: shares,
   dstTokProg: SPL_TOKEN_PROGRAM_ID,
-  routerProg: supplyCpi.routerProgramId,
-  routerAccs: supplyCpi.remainingAccounts,
-  routerIxData: supplyCpi.routerIxData,
-  prependInstructions: [refreshIx],
+  routerProg: supply.routerProgramId,
+  routerAccs: supply.remainingAccounts,
+  routerIxData: supply.routerIxData,
+  prependInstructions: [refresh],
 });
 assert.equal(fit.ok, true);
 
-// Exit lifecycle: redeem shielded cUSDC back into shielded USDC via Direct Escrow CPI
-const redeemCpi = kamino.buildDirectEscrowRedeem({
+// The way back: another note pays with the share tokens and gets USDC.
+const back = kamino.buildDirectEscrowRedeem({
   epoch: 0,
-  nf1: nf1Redeem,
+  nf1: madeUp("nullifier of the share note"),
+  escrowSalt: deriveDefiEphemeralRandom(wallet.spendSk, wallet.defiViewKey).escrowSalt,
   reserveAccounts,
   collateralAmount: 49_000_000n,
 });
-assert.equal(redeemCpi.executionLane, "direct-escrow-cpi");
-assert.equal(redeemCpi.remainingAccounts.length, 12);
+assert.equal(back.remainingAccounts.length, 12);
+assert.notEqual(back.escrowAuthority.address, supply.escrowAuthority.address);
 
-// 2. Kamino Vaults (`KVault`) — live Mainnet program ID (`KvauGM…`) planning metadata for seed-derived burner
-const ephemeralSigner = deriveDefiBurnerSigner(new Uint8Array(32).fill(0x52), 0n).publicKey;
-const kvDeposit = kamino.planPrivateVaultDeposit({
+// 2. A Kamino vault, through a one-time key.
+const oneTimeKey = deriveDefiBurnerSigner(masterSeed, 0n).publicKey;
+const vaultDeposit = kamino.planPrivateVaultDeposit({
   epoch: 0,
-  nf1: nf1Supply,
-  vaultAddress: "8AMY55aBV8JboErk4H4hzCsiApnxKxnFtpKi9t8qMTH", // Mainnet Kamino Prime USDC Vault
+  nf1,
+  vaultAddress: "8AMY55aBV8JboErk4H4hzCsiApnxKxnFtpKi9t8qMTH",
   depositMint: USDC_MINT,
   shareMint: "FFC3xZPuie63y2iq7WFz8JQg9Dxa5E1kn8FDQpE3GJ31",
   amount: 50_000_000n,
   minSharesOut: 49_000_000n,
-  ephemeralSigner,
+  ephemeralSigner: oneTimeKey,
 });
-const kvWithdraw = kamino.planPrivateVaultWithdraw({
-  epoch: 0,
-  nf1: nf1Redeem,
-  vaultAddress: "8AMY55aBV8JboErk4H4hzCsiApnxKxnFtpKi9t8qMTH",
-  shareMint: "FFC3xZPuie63y2iq7WFz8JQg9Dxa5E1kn8FDQpE3GJ31",
-  withdrawMint: USDC_MINT,
-  sharesAmount: 49_000_000n,
-  minUnderlyingOut: 48_500_000n,
-  ephemeralSigner,
-});
-assert.equal(kvDeposit.executionLane, "ephemeral-signer");
-assert.equal(kvWithdraw.executionLane, "ephemeral-signer");
-assert.equal(kvDeposit.instructionsBuilt, false);
-assert.equal(kvDeposit.programId, KaminoPrivateClient.KVAULT_PROGRAM_ID);
+assert.equal(vaultDeposit.programId, KaminoPrivateClient.KVAULT_PROGRAM_ID);
+assert.equal(vaultDeposit.instructionsBuilt, false);
 
-console.log(
-  `[kamino-private-defi] OK — KLend direct-escrow-cpi (${KaminoPrivateClient.KLEND_PROGRAM_ID}, 12 accs + 6-acc refreshReserve, txFit=${fit.wireBytes}B/${fit.uniqueAccounts}accs, escrow=${supplyCpi.escrowAuthority.address}) + KVault planning metadata (${KaminoPrivateClient.KVAULT_PROGRAM_ID}, seedBurner=${ephemeralSigner})`,
-);
+console.log(`[kamino-private-defi] OK: supply and redeem through escrow ${supply.escrowAuthority.address}, settlement of ${fit.wireBytes} B`);

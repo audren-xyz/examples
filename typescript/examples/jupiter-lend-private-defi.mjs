@@ -30,7 +30,6 @@
  */
 import assert from "node:assert/strict";
 import {
-  ASSET_KIND,
   AudrenWallet,
   DEFAULT_PROGRAM_ID,
   JupiterLendPrivateClient,
@@ -49,6 +48,8 @@ const liveMode = process.argv.includes("--live");
 const masterSeed = new Uint8Array(32).fill(0x61);
 const wallet = AudrenWallet.fromSeed(masterSeed);
 const burner = deriveDefiBurnerSigner(masterSeed, 0n).publicKey;
+const usdc = { mint: USDC_MINT, decimals: 6 };
+const jlUsdc = { mint: JupiterLendPrivateClient.JL_USDC_SHARE_MINT, decimals: 6 };
 
 function buildSplCloseAccountIx(account, destination, owner) {
   return {
@@ -62,7 +63,7 @@ function buildSplCloseAccountIx(account, destination, owner) {
   };
 }
 
-function buildStepBSweepIxs({ mint, emptyInputMint, observedExactBalance, registerVaultIfMissing, rentDest }) {
+function buildStepBSweepIxs({ asset, emptyInputMint, observedExactBalance, registerVaultIfMissing, rentDest }) {
   const ixs = [];
   if (registerVaultIfMissing) {
     ixs.push(
@@ -70,13 +71,13 @@ function buildStepBSweepIxs({ mint, emptyInputMint, observedExactBalance, regist
         programId: DEFAULT_PROGRAM_ID,
         payerOrAuth: burner,
         epoch: 0,
-        assetKind: ASSET_KIND.SPL_TOKEN,
-        mint,
+        asset,
         tokenProg: SPL_TOKEN_PROGRAM_ID,
       }),
     );
   }
-  const assetId = deriveAssetId(mint);
+  const { mint } = asset;
+  const assetId = deriveAssetId(mint, asset.decimals);
   const sb = sealSelfBackupRandom(wallet.selfBackupKey, wallet.ownerPk, observedExactBalance, assetId);
   const outAta = associatedTokenAddress(burner, mint, SPL_TOKEN_PROGRAM_ID).address;
   ixs.push(
@@ -84,8 +85,7 @@ function buildStepBSweepIxs({ mint, emptyInputMint, observedExactBalance, regist
       programId: DEFAULT_PROGRAM_ID,
       depositor: burner,
       epoch: 0,
-      assetKind: ASSET_KIND.SPL_TOKEN,
-      mint,
+      asset,
       tokenProg: SPL_TOKEN_PROGRAM_ID,
       userAta: outAta,
       grossAmount: observedExactBalance,
@@ -110,14 +110,10 @@ if (liveMode) {
     apiUrl: process.env.JUPITER_LEND_API_URL,
   });
   const tokens = await client.fetchEarnTokens({ timeoutMs: 20_000 });
-  const jlUsdc = tokens.find((t) => t.assetMint === USDC_MINT) ?? {
-    symbol: "jlUSDC",
-    shareMint: JupiterLendPrivateClient.JL_USDC_SHARE_MINT,
-    assetMint: USDC_MINT,
-  };
+  assert.ok(tokens.some((t) => t.assetMint === USDC_MINT && t.shareMint === jlUsdc.mint));
   const depPlan = await client.fetchPrivateEarnDeposit({
     assetMint: USDC_MINT,
-    shareMint: jlUsdc.shareMint,
+    shareMint: jlUsdc.mint,
     amount: 1_000_000n,
     minSharesOut: 900_000n,
     ephemeralSigner: burner,
@@ -125,7 +121,7 @@ if (liveMode) {
   });
   // Planning fixture (live mode does not submit Step A on-chain; real execution reads exact live ATA balance via RPC after Step A confirms)
   const enterStepB = buildStepBSweepIxs({
-    mint: jlUsdc.shareMint,
+    asset: jlUsdc,
     emptyInputMint: USDC_MINT,
     observedExactBalance: 942_310n,
     registerVaultIfMissing: true,
@@ -134,22 +130,22 @@ if (liveMode) {
   if (!process.env.JUPITER_API_KEY) await new Promise((r) => setTimeout(r, 1_500));
   const redPlan = await client.fetchPrivateEarnRedeem({
     assetMint: USDC_MINT,
-    shareMint: jlUsdc.shareMint,
+    shareMint: jlUsdc.mint,
     shares: 942_310n,
     minAssetOut: 990_000n,
     ephemeralSigner: burner,
     timeoutMs: 20_000,
   });
   const exitStepB = buildStepBSweepIxs({
-    mint: USDC_MINT,
-    emptyInputMint: jlUsdc.shareMint,
+    asset: usdc,
+    emptyInputMint: jlUsdc.mint,
     observedExactBalance: 1_002_150n,
     registerVaultIfMissing: false,
     rentDest: burner,
   });
   assert.ok(depPlan.instructions.length >= 1 && redPlan.instructions.length >= 1);
   console.log(
-    `[jupiter-lend-private-defi --live] OK (planning & validation) — markets=${tokens.length} shareMint=${jlUsdc.shareMint} enterStepA=${depPlan.instructions.length}ix enterStepB=${enterStepB.length}ix(regVault+0x03+2xClose) exitStepA=${redPlan.instructions.length}ix exitStepB=${exitStepB.length}ix(0x03+2xClose)`,
+    `[jupiter-lend-private-defi --live] OK (planning & validation) — markets=${tokens.length} shareMint=${jlUsdc.mint} enterStepA=${depPlan.instructions.length}ix enterStepB=${enterStepB.length}ix(regVault+0x03+2xClose) exitStepA=${redPlan.instructions.length}ix exitStepB=${exitStepB.length}ix(0x03+2xClose)`,
   );
   process.exit(0);
 }
@@ -213,7 +209,7 @@ const enterPlan = await client.fetchPrivateEarnDeposit({
 });
 const observedMintedShares = 24_876_543n; // synthetic offline fixture representing exact post-Step-A ATA balance read from RPC
 const enterStepB = buildStepBSweepIxs({
-  mint: JupiterLendPrivateClient.JL_USDC_SHARE_MINT,
+  asset: jlUsdc,
   emptyInputMint: USDC_MINT,
   observedExactBalance: observedMintedShares,
   registerVaultIfMissing: true,
@@ -234,8 +230,8 @@ const exitPlan = await client.fetchPrivateEarnRedeem({
 });
 const observedReturnedUsdc = 25_142_880n;
 const exitStepB = buildStepBSweepIxs({
-  mint: USDC_MINT,
-  emptyInputMint: JupiterLendPrivateClient.JL_USDC_SHARE_MINT,
+  asset: usdc,
+  emptyInputMint: jlUsdc.mint,
   observedExactBalance: observedReturnedUsdc,
   registerVaultIfMissing: false,
   rentDest: burner,

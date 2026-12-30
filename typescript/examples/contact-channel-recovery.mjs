@@ -8,26 +8,28 @@ import {
   decodeInvRefUtf8,
   deriveAssetId,
   normalizeInvRef,
+  openSelfBackupWithKey,
   receiveStealthXwing,
   recoverOutgoingContactChannel,
-  sendStealthXwingSeedRecoverable,
+  sealSelfBackupRandom,
+  sendFirstContact,
 } from "@audren-xyz/sdk";
 
-const aliceSeed = new Uint8Array(32).fill(0x81);
+const alice = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x81));
 const bob = AudrenWallet.fromSeed(new Uint8Array(32).fill(0x82));
-const usdcAsset = deriveAssetId(USDC_MINT);
+const usdcAsset = deriveAssetId(USDC_MINT, 6);
 
-// 1. First contact: Alice sends a cluster-scoped, seed-recoverable 1,166 B Hybrid PQ X-Wing mail to Bob -> establishes Contact Channel
-const first = sendStealthXwingSeedRecoverable(
-  aliceSeed,
-  bob.ownerPk,
-  bob.xwingPk,
-  10_000_000n,
-  usdcAsset,
-  { mails: [] },
-  { cluster: "mainnet-beta", invRef: normalizeInvRef("HELLO-BOB") },
-);
-assert.equal(first.channelIndex, 0);
+// 1. First contact: a 1,166 B X-Wing mail that also opens a contact channel. Every call draws a fresh salt. Alice keeps it as
+//    the reference of her change note, so her seed alone finds the channel again.
+const first = sendFirstContact({
+  senderSeed: alice.masterSeed,
+  recipient: { ownerPk: bob.ownerPk, xwingPk: bob.xwingPk },
+  amount: 10_000_000n,
+  assetId: usdcAsset,
+  cluster: "mainnet-beta",
+  invRef: "HELLO-BOB",
+});
+const change = sealSelfBackupRandom(alice.selfBackupKey, alice.ownerPk, 90_000_000n, usdcAsset, first.salt);
 const aliceChan = first.channel;
 const book = new ContactChannelBook();
 book.saveChannel(aliceChan, { label: "Bob" });
@@ -62,22 +64,24 @@ for (let i = 0; i < payments.length; i++) {
   assert.equal(dec.rotEpoch, i + 1);
 }
 
-// 4. Alice loses her phone/localStorage and recovers her outgoing channel + fast-forwarded rotEpoch purely from seed!
+// 4. Alice loses her phone. Her seed opens her change note, and its reference is the salt that finds the channel.
 const syntheticLedger = {
-  leaves: [first.cm, ...payments.map((p) => p.cm)],
-  mails: [{ globalPos: 0, mail: first.mail1166 }],
-  memos: payments.map((p, idx) => ({
-    globalPos: idx + 1,
-    flags: MEMO_FLAG.CONTACT_CH,
-    viewTag: p.viewTag,
-    payload: p.memo55,
-  })),
+  leaves: [change.cm, first.cm, ...payments.map((p) => p.cm)],
+  mails: [{ globalPos: 1, mail: first.mail1166 }],
+  memos: [
+    { globalPos: 0, flags: MEMO_FLAG.SPEND_CHG_SB, viewTag: change.viewTag, payload: change.backup55 },
+    ...payments.map((p, i) => ({ globalPos: i + 2, flags: MEMO_FLAG.CONTACT_CH, viewTag: p.viewTag, payload: p.memo55 })),
+  ],
 };
-const recoveredOut = recoverOutgoingContactChannel(aliceSeed, bob.ownerPk, bob.xwingPk, syntheticLedger, {
+const openedChange = openSelfBackupWithKey(alice.selfBackupKey, alice.ownerPk, change.viewTag, change.backup55, change.cm);
+assert.ok(openedChange);
+const recoveredOut = recoverOutgoingContactChannel(alice.masterSeed, bob.ownerPk, bob.xwingPk, syntheticLedger, {
+  // With a synced ledger: `alice.recoverFromLedger(ledger).notes.map((n) => n.invRef)`
+  salts: [openedChange.invRef],
   cluster: "mainnet-beta",
 });
 assert.ok(recoveredOut);
-assert.equal(recoveredOut.channelIndex, 0);
+assert.deepEqual(recoveredOut.salt, first.salt);
 assert.equal(recoveredOut.repeatPayments.length, 3);
 assert.equal(recoveredOut.nextRotEpoch, 4);
 
