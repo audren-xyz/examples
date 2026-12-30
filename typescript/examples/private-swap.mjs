@@ -23,7 +23,6 @@ import {
   TKT_FLAGS,
   USDC_MINT,
   WSOL_MINT,
-  assetVaultPda,
   associatedTokenAddress,
   base58Decode,
   base58Encode,
@@ -38,7 +37,7 @@ import {
   vaultAtaPda,
   vaultAuthPda,
 } from "@audren-xyz/sdk";
-import { mockAssetVault } from "../../../audren/packages/sdk/test/mock-ledger.mjs";
+import { mockAssetVault, mockMintData, mockTokenAccount } from "../../../audren/packages/sdk/test/mock-ledger.mjs";
 
 const args = process.argv.slice(2);
 const live = args.includes("--live");
@@ -82,27 +81,14 @@ const best = await router.planPrivateSwap({ ...request, provider });
 assert.ok(best.testedOutAmount >= best.plan.effectiveMinOut);
 
 // What the spend proof signs. A relayer can change neither the route, nor the minimum output, nor who may cancel.
-const vaultOf = (asset) => assetVaultPda(DEFAULT_PROGRAM_ID, 0, deriveAssetId(asset.mint, asset.decimals, asset.attempt)).address;
-const escrowAta = (asset, program) => associatedTokenAddress(best.escrowAuthority.address, asset.mint, program).address;
 const openCtx = computeTicketOpenCtx({
-  epoch: 0,
+  ...best.terms,
   suiteId: SUITE_1IN_UNION,
   flags: TKT_FLAGS.REFUND_LEFTOVER,
-  nRouter: best.plan.remainingAccounts.length,
   targetSeq: 12,
-  swapInAmount: amount,
   relayerFee: 0n,
-  minOut: best.plan.effectiveMinOut,
   expirySlot: 500n,
-  srcVault: vaultOf(best.srcAsset),
-  dstVault: vaultOf(best.dstAsset),
-  escrowSrcAta: escrowAta(best.srcAsset, best.srcTokProg),
-  escrowDstAta: escrowAta(best.dstAsset, best.dstTokProg),
   recBundle: encodeDefiRecBundle(swap),
-  routerProg: best.plan.routerProgramId,
-  routerIxHash: best.plan.routerIxHash,
-  routerAccsHash: best.plan.routerAccsHash,
-  escrowSalt: swap.escrowSalt,
   cancelHash: swap.cancelHash,
 });
 assert.equal(openCtx.length, 32);
@@ -214,28 +200,18 @@ async function madeUpAggregators(input, init = {}) {
   return new Response("not found", { status: 404 });
 }
 
-/** A chain with vaults for both tokens, on which Titan's program fails and every other one pays 1.5 USDC. */
+/** A chain with vaults for both tokens, on which Titan's program fails and every other one takes all the input and pays 1.5 USDC. */
 function madeUpChain() {
   const account = (owner, data) => ({ owner, data, lamports: 1_000_000_000n, executable: false });
   const wsolId = deriveAssetId(WSOL_MINT, 9);
   const tester = vaultAuthPda(DEFAULT_PROGRAM_ID, 0, wsolId).address;
-  const tokens = (mint, held) => {
-    const data = new Uint8Array(165);
-    data.set(base58Decode(mint), 0);
-    data.set(base58Decode(tester), 32);
-    new DataView(data.buffer).setBigUint64(64, held, true);
-    return data;
-  };
-  const mint = (decimals) => {
-    const data = new Uint8Array(82);
-    data.set([decimals, 1], 44);
-    return account(SPL_TOKEN_PROGRAM_ID, data);
-  };
+  const tokens = (mint, amount) => mockTokenAccount({ mint, owner: tester, amount });
+  const mint = (decimals) => account(SPL_TOKEN_PROGRAM_ID, mockMintData({ decimals }));
   const leader = base58Encode(new Uint8Array(32).fill(21));
   const accounts = new Map([
     mockAssetVault(WSOL_MINT),
     mockAssetVault(USDC_MINT),
-    [vaultAtaPda(DEFAULT_PROGRAM_ID, 0, wsolId).address, account(SPL_TOKEN_PROGRAM_ID, tokens(WSOL_MINT, 10n ** 12n))],
+    [vaultAtaPda(DEFAULT_PROGRAM_ID, 0, wsolId).address, tokens(WSOL_MINT, 10n ** 12n)],
     [WSOL_MINT, mint(9)],
     [USDC_MINT, mint(6)],
     [leader, account(SYSTEM_PROGRAM_ID, new Uint8Array(0))],
@@ -249,8 +225,8 @@ function madeUpChain() {
       assert.equal(method, "simulateTransaction");
       const usesTitan = Buffer.from(params[0], "base64").includes(Buffer.from(base58Decode(TITAN_ROUTER_PROGRAM_ID)));
       if (usesTitan) return { value: { err: { InstructionError: [1, { Custom: 1 }] }, accounts: null } };
-      const paid = [bytesToBase64(tokens(USDC_MINT, 1_500_000n)), "base64"];
-      return { value: { err: null, accounts: [{ owner: SPL_TOKEN_PROGRAM_ID, lamports: 1, executable: false, data: paid }] } };
+      const after = [tokens(USDC_MINT, 1_500_000n), tokens(WSOL_MINT, 0n)];
+      return { value: { err: null, accounts: after.map((a) => ({ ...a, lamports: 1, executable: false, data: [bytesToBase64(a.data), "base64"] })) } };
     },
   };
 }

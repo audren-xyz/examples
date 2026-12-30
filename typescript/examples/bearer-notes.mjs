@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {
+  CLUSTER_ID_MAINNET,
   MEMO_FLAG,
   USDC_MINT,
+  base58Decode,
   createBearerClaimLink,
   createSenderBearerClaimLink,
   decodeBearerLink,
@@ -46,6 +48,7 @@ const scanned = scanSenderBearerLinks(
   masterSeed,
   {
     epoch: 0,
+    config: { clusterId: base58Decode(CLUSTER_ID_MAINNET) },
     leaves: [memo0.cm],
     memos: [{ globalPos: 0, flags: MEMO_FLAG.CONTACT_CH, viewTag: memo0.viewTag, payload: memo0.backup55 }],
     mails: [],

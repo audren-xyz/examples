@@ -94,12 +94,12 @@ fn main() -> Result<(), &'static str> {
         )
     };
     assert_ne!(
-        ctx(180_000_000, &swap.escrow_salt),
-        ctx(170_000_000, &swap.escrow_salt)
+        ctx(180_000_000, &swap.escrow_salt)?,
+        ctx(170_000_000, &swap.escrow_salt)?
     );
     assert_ne!(
-        ctx(180_000_000, &swap.escrow_salt),
-        ctx(180_000_000, &[0; 32])
+        ctx(180_000_000, &swap.escrow_salt)?,
+        ctx(180_000_000, &[0; 32])?
     );
 
     // Anybody can send the second transaction while the ticket is open, and refund it after it

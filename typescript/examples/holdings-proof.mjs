@@ -30,7 +30,7 @@ import {
   verifySelectiveDisclosureBundle,
 } from "@audren-xyz/sdk";
 import { AudrenWasmProver } from "@audren-xyz/sdk/prover";
-import { mockAssetVault } from "../../../audren/packages/sdk/test/mock-ledger.mjs";
+import { mockAssetVault, mockPoolConfig } from "../../../audren/packages/sdk/test/mock-ledger.mjs";
 
 const wasmPath = fileURLToPath(new URL("../../../audren/packages/sdk/wasm/audren_prover.wasm", import.meta.url));
 const prover = await AudrenWasmProver.fromBytes(new Uint8Array(fs.readFileSync(wasmPath)));
@@ -58,12 +58,9 @@ const receipt = createPaymentReceipt({
 
 // A synthetic USDC AssetVault stands in for the chain. `vaultRpc` can be any Solana RPC client in a real app.
 // The check needs it because an asset id is too short to identify a token: the vault stores the full mint.
-const [usdcVaultAddr, usdcVault] = mockAssetVault(USDC_MINT);
-const vaultRpc = {
-  async getAccountInfo(addr) {
-    return addr === usdcVaultAddr ? usdcVault : null;
-  },
-};
+// PoolConfig names the cluster the pool was made for.
+const chain = new Map([mockAssetVault(USDC_MINT), mockPoolConfig()]);
+const vaultRpc = { getAccountInfo: async (addr) => chain.get(addr) ?? null };
 const assetVaults = await readAssetVaults(vaultRpc, { assets: [usdc] });
 
 const onChainLeafCm = digestToBytes(sb.cm);

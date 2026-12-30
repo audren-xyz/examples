@@ -11,7 +11,6 @@ import {
   DEFAULT_PROGRAM_ID,
   DEFI_TICKET_SIZE,
   MEMO_FLAG,
-  SPL_TOKEN_PROGRAM_ID,
   SYSTEM_PROGRAM_ID,
   USDC_MINT,
   assetVaultPda,
@@ -37,6 +36,7 @@ import {
   mockCardAccount,
   mockDefiTicket,
   mockStealthDir,
+  mockTokenAccount,
 } from "../../../audren/packages/sdk/test/mock-ledger.mjs";
 
 const masterSeed = new Uint8Array(32).fill(0x71);
@@ -72,8 +72,7 @@ const card = alice.deriveSpendingCard({
   inactivitySlots: 432_000n,
 });
 const cardAccount = mockCardAccount(card, { nextTap: 5 });
-const cardTokens = new Uint8Array(165);
-new DataView(cardTokens.buffer).setBigUint64(64, 2_000_000n, true);
+const cardTokens = mockTokenAccount({ mint: USDC_MINT, owner: card.address, amount: 2_000_000n });
 // - and registered her receiving keys, so that others can pay her Solana address.
 //   Her Solana wallet signed them, so nobody can put other keys under her name.
 const keys = { owner: owner.publicKey, ownerPk: alice.ownerPk, xwingPk: alice.xwingPk, cluster: "mainnet-beta" };
@@ -93,7 +92,7 @@ for (const [address, account] of [
   mockAssetVault(USDC_MINT),
   directory,
   [card.address, cardAccount],
-  [cardAtaPda(DEFAULT_PROGRAM_ID, card.address).address, { data: cardTokens, owner: SPL_TOKEN_PROGRAM_ID, lamports: 2_039_280n }],
+  [cardAtaPda(DEFAULT_PROGRAM_ID, card.address).address, cardTokens],
   [ticket.pubkey, ticket],
 ]) {
   accounts.set(address, account);
