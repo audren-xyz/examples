@@ -1,59 +1,119 @@
-use audren_client::ix::{hash_router_spec, normalize_router_accounts_for_hash, AccountMeta};
-use audren_client::pda::{defi_ticket_pda, escrow_auth_pda};
-use audren_client::AudrenWallet;
-use audren_core::{DEFAULT_PROGRAM_ID, WSOL_MINT};
-use audren_prover::{derive_asset_id, digest_to_bytes, hash_nullifier, sha256_slices, Kb};
+//! The secrets, addresses and route hashes of a private swap.
+//!
+//! The pool pays the input to an escrow address, the escrow calls the other program, and the output
+//! goes back into the pool. It works with every Solana program that only needs a read-only signer,
+//! such as the DEX aggregators and Kamino KLend. A program that wants a writable signer (Jupiter
+//! Lend, Kamino KVault) needs a one-time keypair instead: withdraw to it, use the program, deposit
+//! what comes out.
+
+use audren_client::ix::{
+    compute_ticket_open_ctx, encode_defi_rec_bundle, hash_router_spec,
+    normalize_router_accounts_for_hash, AccountMeta,
+};
+use audren_client::pda::{
+    asset_vault_pda, associated_token_address, defi_ticket_pda, escrow_auth_pda,
+};
+use audren_client::{AssetRef, AudrenWallet};
+use audren_core::{DEFAULT_PROGRAM_ID, SPL_TOKEN_PROGRAM_ID, WSOL_MINT};
+use audren_prover::{digest_to_bytes, hash_nullifier, SUITE_1IN_UNION};
 use solana_address::Address;
 
-/// Protocol-neutral Solana DeFi composition in Rust (zero aggregator or protocol lock-in):
-/// - **Direct Escrow CPI (`0x05 ExecViaEscrowMasp` / `0x0D OpenDefiEscrow` -> `0x0E SettleDefiEscrow`)**:
-///   for any Solana program whose authority signer is readonly (`is_writable = false`) — e.g.
-///   DEX aggregators (Jupiter, bloXroute, Titan, DFlow, OKX, Bedrock), Kamino `KLend`, or custom routers.
-/// - **Seed-Derived 2-Step Disposable Signer (`0x04 SpendMasp` -> Step A target IX -> Step B exact-balance `0x03 DepositMasp` + `CloseAccount`)**:
-///   for Anchor protocols whose signer is `#[account(mut)]` and mints variable shares (e.g. Jupiter Lend Earn, Kamino `KVault`).
-fn main() {
-    let alice = AudrenWallet::from_seed(sha256_slices(&[b"ex/defi/alice"]));
-    let pid = Address::new_from_array(DEFAULT_PROGRAM_ID);
-    // Outbound DeFi escrows operate on SPL or compatible Token-2022 mints (wrap Native SOL to WSOL first).
-    let src_spl = derive_asset_id(&WSOL_MINT);
-    let dst_spl = derive_asset_id(&sha256_slices(&[b"ex/defi/custom_output_spl_mint"]));
+const USDC_MINT: Address = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 
-    // Ephemeral unlinkable DeFi key + 146 B cold-recovery bundle + per-swap escrow & Heavy-DeFi Ticket PDAs
-    let eph = alice
-        .derive_defi_ephemeral([0x19; 12])
-        .expect("derive ephemeral DeFi bundle");
-    let nf1 = hash_nullifier(&alice.nk(), &[Kb(42); 8], 0);
-    let nf1_bytes: [u8; 32] = digest_to_bytes(&nf1);
+fn main() -> Result<(), &'static str> {
+    let alice = AudrenWallet::from_seed([0x33; 32]);
+    let program_id = Address::new_from_array(DEFAULT_PROGRAM_ID);
+    let wsol_mint = Address::new_from_array(WSOL_MINT);
+    // Native SOL has no mint a route could use: the pool swaps wrapped SOL.
+    let wsol = AssetRef::new(WSOL_MINT, 9).id();
+    let usdc = AssetRef::new(*USDC_MINT.as_array(), 6).id();
 
-    let (escrow_pda, esc_bump) = escrow_auth_pda(&pid, 0, &nf1_bytes);
-    let (ticket_pda, tkt_bump) = defi_ticket_pda(&pid, 0, &nf1_bytes);
+    // The note that pays for the swap.
+    let (rho, ..) = alice.seal_self_backup_random(1_000_000_000, wsol)?;
+    let nullifier = digest_to_bytes(&hash_nullifier(&alice.nk(), &rho, 0));
 
-    // Router spec: hash the route's accounts with the writable flags the program sees at run time.
-    // Solana gives an account one writability for the whole transaction, so an account a route lists
-    // more than once (writable here, read-only there) is writable in every occurrence, as is one the
-    // rest of the transaction marks writable; the escrow authority stays read-only. A hash over the
-    // flags as an aggregator listed them is refused on chain (7125), for a ticket after it is open.
-    let pool = Address::new_from_array(sha256_slices(&[b"ex/defi/pool"]));
-    let escrow_src_ata = Address::new_from_array(sha256_slices(&[b"ex/defi/escrow_src_ata"]));
-    let listed = vec![
-        AccountMeta::new(escrow_pda, true),
-        AccountMeta::new_readonly(escrow_src_ata, false),
+    // The one-time secrets of this swap: where the output goes, the salt of the escrow address, and
+    // the key that cancels. The seed derives them again from the open ticket
+    // (`defi_ephemeral_of_ticket`), so there is nothing to back up.
+    let swap = alice.derive_defi_ephemeral_random()?;
+    let (escrow, _) = escrow_auth_pda(&program_id, 0, &nullifier, &swap.escrow_salt);
+    let (ticket, _) = defi_ticket_pda(&program_id, 0, &nullifier);
+    let token_program = Address::new_from_array(SPL_TOKEN_PROGRAM_ID);
+    let escrow_wsol = associated_token_address(&escrow, &wsol_mint, &token_program);
+    let escrow_usdc = associated_token_address(&escrow, &USDC_MINT, &token_program);
+
+    // The route as an aggregator returns it. Solana gives an account one writability for the whole
+    // transaction, so hash the accounts with the flags the program will see: an account that is
+    // writable anywhere is writable everywhere, and the escrow never is. A hash over the flags as
+    // they were listed is refused (7125).
+    let router = Address::new_from_array([0x43; 32]);
+    let pool = Address::new_from_array([0x44; 32]);
+    let listed = [
+        AccountMeta::new(escrow, true),
+        AccountMeta::new_readonly(escrow_wsol, false),
         AccountMeta::new(pool, false),
         AccountMeta::new_readonly(pool, false),
     ];
-    let outer_writable = [escrow_src_ata]; // writable accounts of the settling transaction outside the route
-    let router_accs = normalize_router_accounts_for_hash(&listed, &outer_writable, Some(&escrow_pda));
-    assert_eq!(router_accs.iter().map(|a| a.is_writable).collect::<Vec<_>>(), [false, true, true, true]);
-    assert!(router_accs.iter().all(|a| !a.is_signer));
-    // `router_accs_hash` goes into 0x0D OpenDefiEscrow; the same `router_accs` go into 0x0E SettleDefiEscrow.
-    let (router_ix_hash, router_accs_hash) = hash_router_spec(b"router instruction data", &router_accs);
+    let writable_outside_the_route = [escrow_wsol, escrow_usdc];
+    let route =
+        normalize_router_accounts_for_hash(&listed, &writable_outside_the_route, Some(&escrow));
+    assert_eq!(
+        route.iter().map(|a| a.is_writable).collect::<Vec<_>>(),
+        [false, true, true, true]
+    );
+    let (route_data_hash, route_accounts_hash) =
+        hash_router_spec(b"route instruction data", &route);
+
+    // What the spend proof binds: nobody can send the money along another route, for a worse price,
+    // or to another escrow.
+    let ctx = |min_out: u64, escrow_salt: &[u8; 32]| {
+        compute_ticket_open_ctx(
+            &program_id,
+            0,
+            SUITE_1IN_UNION,
+            0,
+            route.len() as u8,
+            1,
+            1_000_000_000,
+            0,
+            min_out,
+            500,
+            &asset_vault_pda(&program_id, 0, wsol).0,
+            &asset_vault_pda(&program_id, 0, usdc).0,
+            &escrow_wsol,
+            &escrow_usdc,
+            &encode_defi_rec_bundle(&swap),
+            None,
+            &router,
+            &route_data_hash,
+            &route_accounts_hash,
+            None,
+            None,
+            escrow_salt,
+            &swap.cancel_hash(),
+        )
+    };
+    assert_ne!(
+        ctx(180_000_000, &swap.escrow_salt),
+        ctx(170_000_000, &swap.escrow_salt)
+    );
+    assert_ne!(
+        ctx(180_000_000, &swap.escrow_salt),
+        ctx(180_000_000, &[0; 32])
+    );
+
+    // Anybody can send the second transaction while the ticket is open, and refund it after it
+    // expired. Only the key behind `cancel_hash` ends it earlier (`SettleAction::Cancel`). Do not
+    // show `cancel_key` to anybody before that.
+    let again = alice.derive_defi_ephemeral(swap.defi_nonce)?;
+    assert_eq!(
+        (again.escrow_salt, again.cancel_hash()),
+        (swap.escrow_salt, swap.cancel_hash())
+    );
 
     println!(
-        "[rust custom_escrow_cpi] OK — src={:x?} dst={:x?} escrow={escrow_pda} (bump={esc_bump}) ticket={ticket_pda} (bump={tkt_bump}) ephPk={:02x?} routerIxHash={:02x?} routerAccsHash={:02x?}",
-        src_spl.map(|x| x.0),
-        dst_spl.map(|x| x.0),
-        &digest_to_bytes(&eph.ephem_pk)[..6],
-        &router_ix_hash[..4],
-        &router_accs_hash[..4]
+        "[custom_escrow_cpi] OK: escrow {escrow}, ticket {ticket}, {} accounts in the route",
+        route.len()
     );
+    Ok(())
 }

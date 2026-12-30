@@ -1,128 +1,137 @@
-use audren_client::pda::card_pda;
-use audren_client::trees::ParsedCardAccount;
-use audren_client::{sign_card_tap, AudrenWallet};
-use audren_core::{ASSET_NATIVE_SOL, DEFAULT_PROGRAM_ID, WSOL_MINT};
-use audren_prover::{
-    compute_card_config_hash, sha256_slices, verify_card_reclaim_sig, verify_card_sig,
-    CARD_PROOF_LEN, CARD_RECLAIM_SIG_LEN, HostSha256,
-};
+//! Open a Card, pay with it, take the rest back with the seed alone.
+
+use audren_client::ix::{ix_card_pay, ix_card_reclaim, ix_init_spending_card};
+use audren_client::{AudrenWallet, CardSignError, CardTap, CardTerms};
+use audren_core::{ASSET_NATIVE_SOL, CLUSTER_ID_DEVNET, CLUSTER_ID_MAINNET, DEFAULT_PROGRAM_ID};
+use audren_prover::{verify_card_reclaim_sig, verify_card_sig, HostSha256};
 use solana_address::Address;
 
-fn main() {
-    let alice = AudrenWallet::from_seed(sha256_slices(&[b"ex/card/alice"]));
-    let pid = Address::new_from_array(DEFAULT_PROGRAM_ID);
-    let reclaim_dest = [0x99u8; 32];
-    let inactivity_slots = 216_000u64;
-
-    // 1. Derive 1,024-tap tweaked-SHA-256 WOTS+ Spending Card + canonical PDAs
-    let mut card = alice.derive_spending_card(
-        0,
-        ASSET_NATIVE_SOL,
-        &[0u8; 32],
-        &reclaim_dest,
-        inactivity_slots,
-        0,
-    );
-    let cfg_hash = compute_card_config_hash(
-        HostSha256,
-        ASSET_NATIVE_SOL,
-        &[0u8; 32],
-        &card.root,
-        &card.recovery_root,
-        &reclaim_dest,
-        inactivity_slots,
-    );
-    let (card_addr, _) = card_pda(&pid, &card.card_id, &cfg_hash);
-
-    // 2. 1-TX Everyday Payment (0.005 SOL coffee tap). `sign_card_tap` derives the signing randomness from
-    //    the card seed and the message, and stores the next tap index BEFORE releasing any signature
-    //    byte: a retry of the same payment is byte-identical, a different payment needs a new leaf.
-    let merchant = [0x22u8; 32];
-    let tap_index = 0u16;
-    let mut persisted_counter = 0u16;
-    let pay_sig = sign_card_tap(
-        &mut card,
-        card_addr.as_array(),
-        tap_index,
-        &merchant,
-        &[0u8; 32],
-        5_000_000,
-        0,
-        0,
-        500,
-        |next| -> Result<(), &'static str> {
-            persisted_counter = next; // production: write to durable storage, then return
-            Ok(())
-        },
-    )
-    .expect("sign WOTS+ card pay");
-    assert_eq!(persisted_counter, tap_index + 1);
-    assert_eq!(pay_sig.len(), CARD_PROOF_LEN);
-    verify_card_sig(
-        HostSha256,
-        &card.card_id,
-        card_addr.as_array(),
-        &card.root,
-        0,
-        500,
-        &merchant,
-        &[0u8; 32],
-        5_000_000,
-        0,
-        0,
-        &pay_sig,
-    )
-    .expect("verify WOTS+ card pay");
-
-    // 3. Stateless Deterministic 576 B Cold-Seed Reclaim + Fast 4-Hash Card Discovery (zero WOTS+ tree build!)
-    let reclaim_sig = card
-        .sign_reclaim(HostSha256, card_addr.as_array(), &reclaim_dest)
-        .expect("the card's own address and reclaim_dest");
-    assert_eq!(reclaim_sig.len(), CARD_RECLAIM_SIG_LEN);
-    let parsed_card = ParsedCardAccount {
-        card_id: card.card_id,
-        wots_root: card.root,
+fn main() -> Result<(), &'static str> {
+    let alice = AudrenWallet::from_seed([0x33; 32]);
+    let program_id = Address::new_from_array(DEFAULT_PROGRAM_ID);
+    let payer = Address::new_from_array([0x11; 32]);
+    let merchant = Address::new_from_array([0x22; 32]);
+    let terms = CardTerms {
+        program_id: &DEFAULT_PROGRAM_ID,
+        cluster_id: &CLUSTER_ID_MAINNET,
         asset_kind: ASSET_NATIVE_SOL,
-        decimals: 9,
-        card_bump: 0,
-        next_tap: 1,
-        mint_key: [0u8; 32],
-        tok_prog_key: [0u8; 32],
-        recovery_root: card.recovery_root,
-        reclaim_dest,
-        inactivity_slots,
-        reclaim_after_slot: 0,
-        card_ata_key: [0u8; 32], // Native SOL cards hold lamports directly on CardAccount (no SPL ATA)
-        config_hash: cfg_hash,
+        mint: &[0; 32],
+        reclaim_dest: &[0x99; 32], // The only address the rest of the money can go to.
+        // After about a day without a payment, anybody can send it there. 0 = never.
+        inactivity_slots: 216_000,
     };
-    // The tap is confirmed only when the on-chain counter is exactly `tap_index + 1`: a higher value
-    // means a different tap landed, and a closed card (tombstone) is no evidence of payment.
-    assert_eq!(parsed_card.next_tap, tap_index + 1);
-    let matched = alice
-        .match_card_account(&parsed_card, "mainnet-beta", 16, None)
-        .expect("the seed owns this card");
-    assert_eq!(matched.display_card_nonce, 0);
-    // Signs only for the address this card's own keys and terms produce.
-    let fast_sig = matched.sign_cold_reclaim(&pid);
-    assert_eq!(fast_sig, reclaim_sig);
-    verify_card_reclaim_sig(
-        HostSha256,
-        &card.card_id,
-        card_addr.as_array(),
-        &card.recovery_root,
-        &reclaim_dest,
-        &fast_sig,
-    )
-    .expect("verify WOTS+ cold reclaim");
 
-    // 4. Zero-KEM Portable Bearer Claim Link (`audb1...`)
-    let (claim_link, _owner_pk, _rho) = AudrenWallet::create_bearer_link([0x55; 32], &WSOL_MINT);
-    assert!(claim_link.starts_with("audb1"));
+    // 1. A new Card. It gets a random number, and its account keeps that number encrypted: the seed
+    // alone finds the Card again.
+    let mut card = alice.new_spending_card(&terms)?;
+    let (init, card_address, fund_here) =
+        ix_init_spending_card(&payer, 0, &card.public(), false, None)?;
+    assert_eq!((card_address, fund_here), (card.address(), card.address()));
+
+    // 2. A payment of 0.005 SOL. Store the number durably before you return: a one-time key must
+    // never sign two payments.
+    let mut stored_next_tap = 0;
+    let tap = CardTap {
+        leaf_idx: stored_next_tap,
+        expiry_slot: 500,
+        recipient: merchant.as_array(),
+        relayer: &[0; 32], // Anybody may submit it.
+        amount: 5_000_000,
+        fee: 0,
+        flags: 0,
+    };
+    let mut store = |next: u16| -> Result<(), &'static str> {
+        stored_next_tap = next;
+        Ok(())
+    };
+    let proof = card
+        .sign_tap(&tap, &mut store)
+        .map_err(|_| "nothing was signed")?;
+    let pay = ix_card_pay(
+        &program_id,
+        &payer,
+        &card_address,
+        ASSET_NATIVE_SOL,
+        None,
+        None,
+        false,
+        None,
+        &merchant,
+        None,
+        0,
+        tap.leaf_idx,
+        tap.amount,
+        tap.fee,
+        tap.expiry_slot,
+        &proof,
+    )?;
+    // The same key refuses a second payment. To send this one again, send the same bytes again.
+    let second = CardTap {
+        amount: 6_000_000,
+        ..tap
+    };
+    assert!(matches!(
+        card.sign_tap(&second, &mut store),
+        Err(CardSignError::LeafUsed)
+    ));
+    assert_eq!(stored_next_tap, 1);
+
+    let verify = |tap: &CardTap| {
+        verify_card_sig(
+            HostSha256,
+            card.card_id(),
+            card.config_hash(),
+            card.wots_root(),
+            tap,
+            &proof,
+        )
+    };
+    assert!(verify(&tap).is_ok() && verify(&second).is_err());
+
+    // The same number on another cluster is another Card, so a signature made here is worth nothing
+    // there.
+    let on_devnet = alice.spending_card(
+        card.card_number(),
+        &CardTerms {
+            cluster_id: &CLUSTER_ID_DEVNET,
+            ..terms
+        },
+        0,
+    )?;
+    assert_ne!(on_devnet.address(), card_address);
+
+    // 3. The phone is lost. On a new one, `find_spending_cards` returns this Card from the seed and
+    // all Card accounts of the program. Its reclaim signature can pay only `reclaim_dest`.
+    let found = alice.spending_card(card.card_number(), &terms, stored_next_tap)?;
+    let signature = found.sign_reclaim();
+    assert!(verify_card_reclaim_sig(
+        HostSha256,
+        card.card_id(),
+        card.config_hash(),
+        card.recovery_root(),
+        terms.reclaim_dest,
+        &signature
+    )
+    .is_ok());
+    let reclaim_dest = Address::new_from_array(*terms.reclaim_dest);
+    let reclaim = ix_card_reclaim(
+        &program_id,
+        &payer,
+        &card_address,
+        ASSET_NATIVE_SOL,
+        None,
+        None,
+        false,
+        None,
+        &reclaim_dest,
+        Some(&signature),
+    )?;
 
     println!(
-        "[rust spending_card] OK — card={card_addr} tapSig={} B reclaimSig={} B bearerLen={}",
-        pay_sig.len(),
-        reclaim_sig.len(),
-        claim_link.len()
+        "[spending_card] OK: Card {card_address}, init {} B, payment {} B, reclaim {} B",
+        init.data.len(),
+        pay.data.len(),
+        reclaim.data.len()
     );
+    Ok(())
 }

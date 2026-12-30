@@ -1,6 +1,6 @@
 [package]
 name = "audren-examples"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2021"
 license = "Apache-2.0"
 
@@ -8,4 +8,5 @@ license = "Apache-2.0"
 audren-client = { path = "../../audren/crates/audren-client" }
 audren-core = { path = "../../audren/crates/audren-core" }
 audren-prover = { path = "../../audren/crates/audren-prover" }
+ed25519-dalek = { version = "2.2", default-features = false, features = ["std"] }
 solana-address = { version = "2", features = ["copy", "curve25519", "std"] }

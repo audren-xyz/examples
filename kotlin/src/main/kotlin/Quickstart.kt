@@ -1,170 +1,133 @@
+import java.security.SecureRandom
 import xyz.audren.sdk.*
 
-/**
- * What a wallet does with a failed ledger read. The exception type names the cause; read again only
- * when either the MaspPool or PoolConfig bytes changed since they were read (a deposit, spend, or
- * history catch-up landed mid-read), at most 4 attempts in total. When neither changed, the same
- * read cannot succeed.
- */
-fun shouldReadAgain(
-    error: AudrenFfiException,
-    poolAtRead: ByteArray,
-    poolNow: ByteArray,
-    cfgAtRead: ByteArray,
-    cfgNow: ByteArray,
-    attempt: Int,
-): Boolean {
-    if (attempt >= 4 || (poolNow.contentEquals(poolAtRead) && cfgNow.contentEquals(cfgAtRead))) return false
-    return error is AudrenFfiException.InconsistentSnapshot ||
-        error is AudrenFfiException.StaleSnapshot ||
-        error is AudrenFfiException.MalformedAccount
-}
+const val PROGRAM_ID = "AUDReapbi3T33idXqbFxdYTPrZ2sgoVq2RvZ9R5Gk4Nt"
+const val CLUSTER = "mainnet-beta"
+
+// A token is its mint and its decimals. Native SOL has 32 zero bytes as its mint.
+val sol = FfiAsset(mintBytes = ByteArray(32), decimals = 9u)
+val solId = audrenDeriveAssetId(sol)
 
 fun main() {
+    // 1. Wallets. In an app the seed comes from the Android Keystore.
     val seed = ByteArray(32) { 0x33 }
-    val wallet = audrenWalletFromSeed(seed)
-    val programId = "AUDReapbi3T33idXqbFxdYTPrZ2sgoVq2RvZ9R5Gk4Nt"
-    val poolPda = audrenPdaMaspPool(programId, 0u)
-    val reclaimDest = "3uWi9x2SRpmjztkpkr2WWeBoVq3exjXG2YfDWLvm8KsQ"
-    val nativeMint = ByteArray(32)
+    val alice = audrenWalletFromSeed(seed)
+    val bobSeed = ByteArray(32) { 0x44 }
+    val bob = audrenWalletFromSeed(bobSeed)
 
-    val card = audrenCardDerive(
-        programId,
-        seed,
-        0uL,
-        0u.toUByte(),
-        nativeMint,
-        reclaimDest,
-        216_000uL,
+    // 2. Pay somebody. `recipient` is what the user typed: a Solana address, `aud1…` or `audpq1…`.
+    val recipient = bob.fullAddress
+    val entry = audrenRecipientDirectoryEntry(recipient, PROGRAM_ID)?.let { readAccount(it) }
+    // Returns keys only when they are really the recipient's. Never pay to keys from another source.
+    val bobKeys = audrenRecipientKeys(recipient, PROGRAM_ID, CLUSTER, entry)
+    val invoice = "INV-2026-01".toByteArray()
+    val payment = audrenSendFirstContact(
+        masterSeed = seed, programId = PROGRAM_ID, cluster = CLUSTER, epoch = 0u, recipient = bobKeys, amount = 1_250_000_000uL,
+        assetId = solId, invRef11 = invoice,
     )
-    val reclaimSig = audrenCardSignReclaim(
-        programId,
-        seed,
-        0uL,
-        0u.toUByte(),
-        nativeMint,
-        reclaimDest,
-        216_000uL,
-    )
-    check(reclaimSig.size == 576)
-    check(wallet.fvkBech32.startsWith("audfvk1"))
-    check(wallet.ivkBech32.startsWith("audivk1"))
-    check(audrenCardVerifyReclaim(card.cardId, card.cardPda, card.recoveryRoot, reclaimDest, reclaimSig))
+    // The salt goes into the change note. That is how the seed alone finds this payment again.
+    val change = audrenSelfBackupSeal(fvk = alice.fvk, amount = 750_000_000uL, assetId = solId, invRef11 = payment.salt11)
+    check(change.memo55.size == 55)
+    val received = audrenXwingReceive(bobSeed, payment.mail1166, payment.commitment)
+    check(received.amount == 1_250_000_000uL && audrenInvRefText(received.invRef) == "INV-2026-01")
 
-    // Card tap: the signing randomness is derived from the seed and the message, so a retry of the same
-    // payment is byte-identical. `persistedNextTap` is the wallet's own durable counter: store
-    // `leafIdx + 1` BEFORE releasing a signature, and a leaf below the counter is never signed again.
-    val merchant = "4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T"
-    fun signTap(persistedNextTap: Int, leafIdx: Int, amount: ULong): ByteArray = audrenCardSignTap(
-        programId, seed, 0uL, 0u.toUByte(), nativeMint, reclaimDest, 216_000uL,
-        persistedNextTap.toUShort(), leafIdx.toUShort(), merchant, null, amount, 0uL, 0u.toUByte(), 500uL,
+    // 3. A Spending Card. Leave the number out for a new Card; the seed finds it again (`audrenFindSpendingCards`).
+    val terms = FfiCardTerms(
+        programId = PROGRAM_ID, cluster = CLUSTER, assetKind = 0u, mintBytes = sol.mintBytes,
+        reclaimDest = "3uWi9x2SRpmjztkpkr2WWeBoVq3exjXG2YfDWLvm8KsQ", inactivitySlots = 216_000uL,
     )
-    val tapSig = signTap(0, 0, 5_000_000uL)
-    check(tapSig.size == 896)
-    check(signTap(0, 0, 5_000_000uL).contentEquals(tapSig))
-    check(runCatching { signTap(1, 0, 9_000_000uL) }.isFailure)
-    // The tap landed only when the on-chain card's `accountNextTap` equals `leafIdx + 1` (here: 1).
-    // A higher value means a different tap landed; a closed card is no evidence of payment.
+    val card = audrenCardDerive(seed, terms)
+    val tap = FfiCardTap(leafIdx = 0u, recipient = "4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T", amount = 5_000_000uL, expirySlot = 500uL)
+    val proof = audrenCardSignTap(seed, card.cardNumber, terms, persistedNextTap = 0u, tap = tap)
+    // Before you send it: store `leafIdx + 1` and the signature durably. A leaf that signs two payments lets others empty the Card.
+    val storedNextTap = (tap.leafIdx + 1u).toUShort()
+    check(runCatching { audrenCardSignTap(seed, card.cardNumber, terms, storedNextTap, tap) }.isFailure)
+    check(audrenCardVerifyTap(card.cardId, card.configHash, card.wotsRoot, tap, proof))
+    // The phone is lost: the seed closes the Card, and its money can only go to `reclaimDest`.
+    val reclaim = audrenCardSignReclaim(seed, card.cardNumber, terms)
+    check(audrenCardVerifyReclaim(card.cardId, card.configHash, card.recoveryRoot, terms.reclaimDest, reclaim))
 
-    // Seed-scoped Claim Link + own DeFi escrow tickets matched locally among ALL program tickets
-    val link0 = audrenCreateSenderBearerLink(seed, programId, "mainnet-beta", 0u, 0uL, nativeMint)
-    check(link0.link.startsWith("audb1"))
-    val constants = audrenProtocolConstants()
-    fun ticketAccount(nf1: ByteArray): ByteArray {
-        val d = ByteArray(constants.defiTicketSize.toInt())
-        "AUDRTKT1".toByteArray(Charsets.UTF_8).copyInto(d, 0)
-        nf1.copyInto(d, 56)
-        return d
-    }
-    val ownNullifier = ByteArray(32) { 0xAA.toByte() }
-    // `ticketAccounts`: every DefiTicket account of the program (one getProgramAccounts by size);
-    // `ownNullifiers`: the nullifiers of the wallet's recovered notes. Nothing wallet-specific is queried.
-    val ownTickets = audrenMatchDefiTickets(
-        programId,
-        0u,
-        listOf(ticketAccount(ByteArray(32) { 0xBB.toByte() }), ticketAccount(ownNullifier)),
-        listOf(ownNullifier),
+    // 4. A claim link: whoever has it has the money. Fund it with the sealed memo, or nobody finds the note.
+    val link = audrenCreateSenderBearerLink(seed, PROGRAM_ID, CLUSTER, epoch = 0u, linkIndex = 0uL, asset = sol)
+    val funding = audrenSealBearerFundingMemo(link.bearerSeed, 500_000_000uL, solId)
+    check(audrenDecodeBearerLink(link.link).ownerPk.contentEquals(link.ownerPk))
+    check(!funding.commitment.contentEquals(payment.commitment))
+
+    // 5. A private swap. These keys are made from the seed, and `defiNonce`, which the open ticket on chain repeats, gives them
+    //    back: `cancelKey` ends the swap at once. Keep it secret until then.
+    val swap = audrenDeriveDefiEphemeral(seed)
+    val again = audrenDeriveDefiEphemeral(seed, swap.defiNonce)
+    check(again.cancelKey.contentEquals(swap.cancelKey) && again.escrowSalt.contentEquals(swap.escrowSalt))
+
+    // 6. A receipt shows one payment and nothing else. It is checked against two accounts that you read from the chain: the
+    //    page the note is on, and the pool's vault, which says which token the note is in.
+    val receipt = audrenEncodeTxViewKey(
+        cluster = CLUSTER, programId = PROGRAM_ID, epoch = 0u, globalPos = 0u, amount = 1_250_000_000uL, asset = sol,
+        ownerPk = bob.ownerPk, rho = payment.rho, invRef = invoice, txSignature = null,
     )
-    check(ownTickets.size == 1)
-
-    // Scoped Single-TX View Key (`audtx1...`) verified directly against an 8,256 B LeafPage (zero other TXs revealed!)
-    val nativeAsset = audrenDeriveAssetId(nativeMint)
-    val sb = audrenSelfBackupSeal(
-        wallet.fvkBech32,
-        1_500_000_000uL,
-        nativeAsset,
-        "INV-2026-01".toByteArray(Charsets.UTF_8),
-        null, // fresh OS randomness
+    fun isPaid(cluster: String?) = audrenVerifyTxViewKeyLeafPage(
+        encoded = receipt, leafPageData = madeUpLeafPage(payment.commitment), assetVaultData = madeUpSolVault(),
+        expectedProgramId = null, expectedCluster = cluster,
     )
-    val txViewKey = audrenEncodeTxViewKey(
-        "mainnet-beta",
-        programId,
-        0u,
-        0u,
-        1_500_000_000uL,
-        nativeMint,
-        wallet.ownerPk,
-        sb.rho,
-        "INV-2026-01".toByteArray(Charsets.UTF_8),
-        null,
+    check(isPaid(cluster = null)) // null = mainnet-beta
+    check(!isPaid(cluster = "devnet"))
+
+    // 7. Checking a proof of holdings: state your own terms. What you leave out has the strict default.
+    val deskTerms = FfiGrantExpectations(asset = sol, minAmount = 1_000_000_000uL, recipient = "desk.example")
+    val deskRequest = FfiPermissionRequestTerms(
+        requestNonce = ByteArray(32).also { SecureRandom().nextBytes(it) }, periodIndex = 0uL,
+        issuedAtSec = 1_780_000_000uL, notBeforeSec = 1_780_000_000uL, expiresAtSec = 1_780_000_300uL,
     )
-    check(txViewKey.startsWith("audtx1"))
-    val decTx = audrenDecodeTxViewKey(txViewKey)
-    val leafPage = ByteArray(8_256)
-    "AUDRLFP1".toByteArray(Charsets.UTF_8).copyInto(leafPage, 0)
-    leafPage[16] = 1
-    decTx.commitment.copyInto(leafPage, 64)
-    // The verifier names the program and cluster it read the page from (null = canonical program, mainnet-beta).
-    // One page is as trustworthy as the RPC endpoint that served it; `audrenVerifySelectiveDisclosureBundle`
-    // authenticates every LeafPage against the MaspPool roots.
-    // A note stores a 62-bit asset id, not the mint: the pool's AssetVault account for that id names the token.
-    val assetVault = ByteArray(288)
-    "AUDRVLT1".toByteArray(Charsets.UTF_8).copyInto(assetVault, 0)
-    nativeAsset.copyInto(assetVault, 12)
-    check(audrenVerifyTxViewKeyLeafPage(txViewKey, leafPage, assetVault, null, null))
-    check(!audrenVerifyTxViewKeyLeafPage(txViewKey, leafPage, assetVault, null, "devnet"))
-
-    // Wallet sync: a failed ledger read names its cause by exception type (see `shouldReadAgain`).
-    // After a successful `audrenGmaRecoverWallet`, store `result.floors` per (cluster, program, epoch)
-    // and pass it back as `FfiLedgerAccounts.floors` on the next read of that epoch.
-    try {
-        audrenPlanLedgerFetch(ByteArray(0), ByteArray(0))
-        error("an empty account is not a MaspPool")
-    } catch (e: AudrenFfiException.MalformedAccount) {
-        check(!shouldReadAgain(e, ByteArray(0), ByteArray(0), ByteArray(0), ByteArray(0), 1))
-        check(shouldReadAgain(e, ByteArray(0), byteArrayOf(1), ByteArray(0), ByteArray(0), 1))
-        check(shouldReadAgain(e, ByteArray(0), ByteArray(0), ByteArray(0), byteArrayOf(1), 1))
-        check(!shouldReadAgain(e, ByteArray(0), byteArrayOf(1), ByteArray(0), ByteArray(0), 4))
-    }
-
-    // Relying party (Mode 3): state your own terms; a grant that differs is refused before any proof is read.
-    // Unstated terms are the strict defaults: mainnet-beta, canonical program, epoch 0, live snapshot,
-    // single-use requests, proofs valid for at most one hour.
-    val desk = FfiGrantExpectations(mintBytes = nativeMint, minAmount = 1_000_000_000uL, recipient = "desk.example")
+    // In production `poolData`, `imtShards` and `assetVaultData` are accounts you read, and the time and the slot are your own.
+    // When the verdict is ok, store all its `useKeys` under a unique key BEFORE you grant anything.
+    fun verify(grant: FfiPermissionGrant, presentation: FfiMode3Presentation) = audrenVerifyMode3Presentation(
+        expectations = deskTerms, grant = grant, issuedTerms = deskRequest, presentation = presentation, poolData = ByteArray(0),
+        imtShards = emptyList(), assetVaultData = madeUpSolVault(), scopeId = null, nowSec = 1_780_000_001uL, currentSlot = 100uL,
+    )
+    // This grant is for devnet, where money is free. It is refused before the proof is read.
     val devnetGrant = FfiPermissionGrant(
-        grantId = ByteArray(32) { 9 }, cluster = "devnet", programId = programId, epoch = 0u,
-        recipient = "desk.example", purpose = "Eligibility", mintBytes = nativeMint, minAmount = 1_000_000_000uL,
-        validFromSec = 0uL, validUntilSec = null, cadenceSec = 0uL, maxUses = null, proofTtlSec = 300uL,
-        historicalSnapshot = null, singleUse = true, revokedAtSec = null,
+        grantId = ByteArray(32) { 9 }, cluster = "devnet", programId = PROGRAM_ID, epoch = 0u, recipient = "desk.example",
+        purpose = "Eligibility", asset = sol, minAmount = 1_000_000_000uL, validFromSec = 1_780_000_000uL, validUntilSec = null,
+        cadenceSec = 0uL, maxUses = null, proofTtlSec = 300uL, historicalSnapshot = null, singleUse = true, revokedAtSec = null,
     )
-    val issued = FfiPermissionRequestTerms(
-        java.security.SecureRandom().generateSeed(32), 0uL, 0uL, 0uL, 300uL,
-    )
-    val fromWallet = FfiMode3Presentation(
-        FfiPermissionRequest(
-            devnetGrant.grantId, issued.requestNonce, 0uL, 0uL, 0uL, 300uL,
-            FfiPermissionSnapshot(1uL, 0u, 0u, nativeMint, emptyList()),
-        ),
-        FfiMode3Proof(
-            suiteId = 0u, programId = programId, epoch = 0u, expiresAtSlot = 0uL, verifierId = ByteArray(0), scopeId = 1u,
-            proof = ByteArray(0), nf1 = ByteArray(0), nf2 = null, cmSurplus = ByteArray(0), imtShard1 = 0u,
-            imtNextIdx1 = 0u, imtWitness1 = ByteArray(0), imtShard2 = null, imtNextIdx2 = null, imtWitness2 = null,
-            threshold = 0uL, assetId = ByteArray(0), challenge = ByteArray(0),
-        ),
-    )
-    // When a verdict is ok, store all its `useKeys` in one transaction under a unique key BEFORE granting anything.
-    val verdict = audrenVerifyMode3Presentation(desk, devnetGrant, issued, fromWallet, ByteArray(0), emptyList(), assetVault, null, 1uL, 1uL)
+    val verdict = verify(devnetGrant, emptyPresentation(devnetGrant, deskRequest))
     check(!verdict.ok && verdict.code == "ClusterMismatch")
 
-    println("[kotlin quickstart] OK — fullAddr=${wallet.fullAddress.take(24)}... fvk=${wallet.fvkBech32.take(14)}... txViewKey=${txViewKey.take(16)}... maspPool=${poolPda.address} card=${card.cardPda} reclaimSig=${reclaimSig.size} B claimLinkLen=${link0.link.length} ticket=${ownTickets[0].ticketPda} tapSig=${tapSig.size} B mode3=${verdict.code ?: "ok"}")
+    println("[kotlin quickstart] OK: Card ${card.cardPda}, claim link ${link.link.length} characters, receipt ${receipt.length} characters")
+}
+
+// What the example makes up. In an app all of this comes from an RPC endpoint or from the other side.
+
+/** Reads one account. `null` when it does not exist. */
+fun readAccount(@Suppress("UNUSED_PARAMETER") address: String): FfiAccount? = null
+
+/** The page that holds the first note of the pool. */
+fun madeUpLeafPage(commitment: ByteArray): ByteArray {
+    val page = "AUDRLFP2".toByteArray().copyOf(8_256)
+    page[16] = 1
+    commitment.copyInto(page, 64)
+    return page
+}
+
+fun madeUpSolVault(): ByteArray {
+    val vault = "AUDRVLT2".toByteArray().copyOf(288)
+    solId.copyInto(vault, 12)
+    vault[21] = sol.decimals.toByte()
+    return vault
+}
+
+fun emptyPresentation(grant: FfiPermissionGrant, terms: FfiPermissionRequestTerms): FfiMode3Presentation {
+    val none = ByteArray(0)
+    return FfiMode3Presentation(
+        request = FfiPermissionRequest(
+            grantId = grant.grantId, requestNonce = terms.requestNonce, periodIndex = 0uL, issuedAtSec = terms.issuedAtSec,
+            notBeforeSec = terms.notBeforeSec, expiresAtSec = terms.expiresAtSec,
+            snapshot = FfiPermissionSnapshot(slot = 1uL, epoch = 0u, forestSeq = 0u, forestHash = ByteArray(32), imtShards = emptyList()),
+        ),
+        proof = FfiMode3Proof(
+            suiteId = 0u, programId = PROGRAM_ID, epoch = 0u, expiresAtSlot = 0uL, verifierId = none, scopeId = 1u, proof = none,
+            nf1 = none, nf2 = null, cmSurplus = none, imtShard1 = 0u, imtNextIdx1 = 0u, imtWitness1 = none, imtShard2 = null,
+            imtNextIdx2 = null, imtWitness2 = null, threshold = 0uL, assetId = none, challenge = none,
+        ),
+    )
 }
