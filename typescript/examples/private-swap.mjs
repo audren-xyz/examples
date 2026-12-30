@@ -8,6 +8,8 @@
  *   node examples/private-swap.mjs --live --venue=titan   one aggregator, with its key in the environment (see below)
  *
  * `--live` reads SOLANA_RPC_URL. Use your own RPC: the public one refuses most of these requests.
+ * The test run borrows the amount from the pool's own vault, where your note is in a real swap. While the pool holds less than
+ * 0.01 wrapped SOL, `--live` therefore stops with that reason.
  */
 import assert from "node:assert/strict";
 import {
